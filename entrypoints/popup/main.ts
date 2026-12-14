@@ -137,8 +137,15 @@ async function init() {
   const folderSelect = $('folderSelect') as HTMLSelectElement;
   const renderFolderOptions = () => {
     const folders = [...new Set(prompts.map((p) => p.folder).filter((f) => f))];
-    folderSelect.innerHTML = '<option value="">All folders</option>' +
-      folders.map((f) => `<option value="${f}" ${s.folder === f ? 'selected' : ''}>${f}</option>`).join('');
+    const defaultOpt = el('option', undefined, 'All folders') as HTMLOptionElement;
+    defaultOpt.value = '';
+    const opts = folders.map((f) => {
+      const opt = el('option', undefined, f) as HTMLOptionElement;
+      opt.value = f;
+      opt.selected = s.folder === f;
+      return opt;
+    });
+    folderSelect.replaceChildren(defaultOpt, ...opts);
   };
   renderFolderOptions();
   folderSelect.onchange = () => {
