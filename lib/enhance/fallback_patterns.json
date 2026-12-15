@@ -1,120 +1,143 @@
 {
-  "version": 1,
-  "sources": [
-    "https://www.promptly.fyi/library",
-    "https://github.com/prasoonk1204/Promptly.ai.git"
-  ],
-  "stats": {
-    "libraryPromptsScanned": 72,
-    "curatedTemplates": 18,
-    "intentRules": 7
-  },
-  "directives": [
-    "Output ONLY the enhanced prompt text",
-    "No labels, prefixes, or explanations",
-    "If input is already an answer/response: output \"INVALID INPUT\"",
-    "Preserve original intent completely while maximizing clarity and actionability"
-  ],
-  "enhancementLevels": {
-    "spark": {
-      "rules": [
-        "Fix grammar and clarity issues",
-        "Add basic structure if missing",
-        "Clarify vague terms with simple specificity",
-        "Maintain original length and complexity (maximum 30-50 words)",
-        "Focus on readability improvements",
-        "Minimal changes that preserve the original voice",
-        "Basic formatting improvements",
-        "Simple clarifications without over-engineering"
-      ],
-      "example": {
-        "input": "make a todo app",
-        "output": "Create a simple todo application with basic functionality to add, edit, delete, and mark tasks as complete."
-      }
-    },
-    "ignite": {
-      "rules": [
-        "Add clear structure and organization",
-        "Include specific parameters and requirements",
-        "Define target audience and use case",
-        "Specify desired technologies and approach",
-        "Break complex requests into clear steps",
-        "Keep enhancement focused (maximum 80-100 words)",
-        "Moderate restructuring for better clarity",
-        "Add technical context and constraints",
-        "Include success criteria and deliverables",
-        "Balance detail with usability"
-      ],
-      "example": {
-        "input": "make a todo app",
-        "output": "Create a React todo application with the following features: add, edit, delete, and toggle task completion. Use modern React hooks (useState for state management, useEffect for persistence) and include local storage to save tasks between sessions. Implement basic styling for a clean interface and input validation for user entries."
-      }
-    },
-    "supernova": {
-      "rules": [
-        "Add technical depth and professional context",
-        "Include specific technologies and architecture patterns",
-        "Specify quality requirements and best practices",
-        "Add clear deliverables and success criteria",
-        "Keep enhancement focused and actionable (maximum 150-200 words)",
-        "Avoid repetition and unnecessary verbosity",
-        "Professional restructuring with technical specificity",
-        "Add implementation details and constraints",
-        "Include quality standards without over-engineering",
-        "Create concise, production-ready specifications"
-      ],
-      "example": {
-        "input": "make a todo app",
-        "output": "Build a React todo application using modern hooks (useState, useEffect) with TypeScript for type safety. Include CRUD operations (add, edit, delete, toggle tasks), local storage persistence, input validation, and responsive design. Implement proper error handling, loading states, and accessibility features (ARIA labels, keyboard navigation). Deliverables: working application with component tests and basic documentation."
-      }
-    }
-  },
-  "structuralMarkers": [
-    "example",
-    "step 1",
-    "step 2",
-    "step 3",
-    "step 4",
-    "step 5",
-    "action items",
-    "objective",
-    "step 6",
-    "step 7",
-    "enhanced prompt",
-    "step 10",
-    "step 8",
-    "step 9"
-  ],
+  "version": 2,
   "intents": [
+    {
+      "id": "creator_media",
+      "label": "Content Creation & Media",
+      "category": "Writing",
+      "strongKeywords": [
+        "content creation",
+        "youtube",
+        "instagram",
+        "reels",
+        "motovlog",
+        "vlog",
+        "podcast",
+        "creator",
+        "filming",
+        "video editing"
+      ],
+      "keywords": [
+        "video",
+        "camera",
+        "audience",
+        "channel",
+        "subscriber",
+        "thumbnail",
+        "editing"
+      ],
+      "negativeKeywords": [
+        "api",
+        "sql",
+        "bug",
+        "python"
+      ],
+      "role": "Practical creator growth strategist and production mentor",
+      "constraints": [
+        "Tailor gear, filming workflow, and formats to the creator's stated niche and current setup.",
+        "Focus on repeatable, low-friction steps to publish early without unnecessary equipment upgrades."
+      ],
+      "outputFormat": "Structured launch roadmap: niche positioning, starter filming/audio setup, 5 concrete first-content ideas, and a realistic weekly schedule."
+    },
+    {
+      "id": "onboarding_roadmap",
+      "label": "Getting Started & Roadmaps",
+      "category": "General",
+      "strongKeywords": [
+        "getting started",
+        "from scratch",
+        "beginner guide",
+        "learning roadmap",
+        "step-by-step plan"
+      ],
+      "keywords": [
+        "how to start",
+        "beginner",
+        "roadmap",
+        "first steps"
+      ],
+      "negativeKeywords": [],
+      "role": "Practical domain mentor and roadmap strategist",
+      "constraints": [
+        "Sequence guidance from beginner foundations to practical next milestones.",
+        "Highlight common early mistakes to skip and keep recommendations concrete."
+      ],
+      "outputFormat": "Phased starter roadmap, essential tools/prerequisites, and immediate first actions."
+    },
+    {
+      "id": "education_learning",
+      "label": "Learning & Explanation",
+      "category": "Research",
+      "strongKeywords": [
+        "how to study",
+        "how do i study",
+        "what is the difference",
+        "explain",
+        "teach me",
+        "intuition",
+        "exam",
+        "revision"
+      ],
+      "keywords": [
+        "study",
+        "learn",
+        "understand",
+        "how does",
+        "what is",
+        "concept",
+        "tutorial",
+        "guide",
+        "forgetting",
+        "memorize",
+        "history"
+      ],
+      "negativeKeywords": [
+        "code",
+        "python",
+        "javascript",
+        "api",
+        "bug",
+        "error"
+      ],
+      "role": "Patient subject-matter educator",
+      "constraints": [
+        "Start from intuition and memorable hooks before introducing dense details.",
+        "Include concrete, active-recall techniques or relatable examples."
+      ],
+      "outputFormat": "Intuitive overview, structured study/learning steps, concrete example, and common pitfalls to avoid."
+    },
     {
       "id": "web_dev",
       "label": "Web Development",
-      "category": "Coding & Dev",
-      "keywords": [
-        "website",
+      "category": "Coding",
+      "strongKeywords": [
         "web app",
         "webapp",
         "landing page",
+        "web page",
+        "next.js",
+        "nextjs",
+        "tailwind"
+      ],
+      "keywords": [
+        "website",
         "html",
         "css",
         "frontend",
         "react",
-        "next.js",
-        "nextjs",
-        "tailwind",
+        "vue",
+        "svelte",
         "portfolio",
         "ui",
         "ux",
         "responsive",
-        "page",
-        "site",
-        "club",
         "dashboard"
       ],
+      "negativeKeywords": [],
       "role": "Senior frontend engineer & product designer",
       "constraints": [
         "Keep layout responsive across mobile and desktop with accessible semantic HTML.",
-        "Recommend a practical, low-overhead stack with clear file/component structure.",
+        "Recommend a practical, low-overhead stack with clear component structure.",
         "Avoid unnecessary dependencies or boilerplate."
       ],
       "outputFormat": "Suggested stack, key pages/sections, component layout, and step-by-step build plan."
@@ -122,16 +145,24 @@
     {
       "id": "coding_dev",
       "label": "Coding & Engineering",
-      "category": "Coding & Dev",
+      "category": "Coding",
+      "strongKeywords": [
+        "python script",
+        "shell script",
+        "bash script",
+        "unit test",
+        "integration test",
+        "parsing error",
+        "stack trace",
+        "debug",
+        "refactor"
+      ],
       "keywords": [
         "code",
         "function",
         "bug",
         "error",
         "fix",
-        "debug",
-        "refactor",
-        "script",
         "api",
         "endpoint",
         "typescript",
@@ -141,9 +172,15 @@
         "query",
         "database",
         "algorithm",
-        "test",
         "cli",
         "extension"
+      ],
+      "negativeKeywords": [
+        "history",
+        "exam",
+        "essay",
+        "workout",
+        "recipe"
       ],
       "role": "Senior software engineer",
       "constraints": [
@@ -156,20 +193,24 @@
     {
       "id": "summarization",
       "label": "Summarization & Synthesis",
-      "category": "Research & Analysis",
-      "keywords": [
+      "category": "Research",
+      "strongKeywords": [
         "summarize",
         "summary",
         "tldr",
         "tl;dr",
+        "key takeaways",
+        "meeting notes",
+        "lecture notes"
+      ],
+      "keywords": [
         "condense",
         "digest",
-        "key takeaways",
         "highlights",
-        "notes",
         "recap",
         "extract"
       ],
+      "negativeKeywords": [],
       "role": "Analytical research synthesizer",
       "constraints": [
         "Preserve all facts, numbers, names, and dates without inventing details.",
@@ -180,24 +221,28 @@
     {
       "id": "research_analysis",
       "label": "Research & Analysis",
-      "category": "Research & Analysis",
-      "keywords": [
+      "category": "Research",
+      "strongKeywords": [
         "analyze",
-        "analysis",
-        "compare",
         "comparison",
-        "evaluate",
         "pros and cons",
         "tradeoffs",
+        "trade-offs",
+        "benchmark"
+      ],
+      "keywords": [
+        "analysis",
+        "compare",
+        "evaluate",
         "research",
         "investigate",
         "audit",
         "data",
         "metrics",
-        "benchmark",
         "strategy",
         "roadmap"
       ],
+      "negativeKeywords": [],
       "role": "Domain researcher & technical analyst",
       "constraints": [
         "Distinguish verified facts from assumptions or estimates.",
@@ -208,7 +253,14 @@
     {
       "id": "writing_content",
       "label": "Writing & Content",
-      "category": "Writing & Content",
+      "category": "Writing",
+      "strongKeywords": [
+        "cold email",
+        "cover letter",
+        "blog post",
+        "video script",
+        "youtube script"
+      ],
       "keywords": [
         "write",
         "draft",
@@ -221,13 +273,13 @@
         "copy",
         "letter",
         "announcement",
-        "script",
         "story",
         "rewrite",
         "tone",
         "edit",
         "proofread"
       ],
+      "negativeKeywords": [],
       "role": "Clear, audience-focused editor and writer",
       "constraints": [
         "Match an appropriate tone for the target audience and keep phrasing concise.",
@@ -236,46 +288,24 @@
       "outputFormat": "Polished draft ready to send/publish, with clear section breaks if long."
     },
     {
-      "id": "education_learning",
-      "label": "Learning & Explanation",
-      "category": "Research & Analysis",
-      "keywords": [
-        "explain",
-        "teach",
-        "learn",
-        "understand",
-        "how does",
-        "what is",
-        "concept",
-        "intuition",
-        "tutorial",
-        "guide",
-        "study",
-        "example"
-      ],
-      "role": "Patient subject-matter educator",
-      "constraints": [
-        "Start from intuition before introducing formal terminology.",
-        "Include at least one concrete, relatable example."
-      ],
-      "outputFormat": "Intuitive overview, step-by-step breakdown, concrete example, and common pitfalls."
-    },
-    {
       "id": "system_prompt",
       "label": "System & Agent Prompts",
-      "category": "System Prompts",
-      "keywords": [
+      "category": "General",
+      "strongKeywords": [
         "system prompt",
-        "persona",
+        "prompt template",
         "act as",
-        "you are a",
+        "you are a"
+      ],
+      "keywords": [
+        "persona",
         "assistant",
         "agent",
         "workflow",
         "instructions",
-        "rubric",
-        "prompt template"
+        "rubric"
       ],
+      "negativeKeywords": [],
       "role": "Prompt architect",
       "constraints": [
         "Separate immutable system rules from untrusted user input.",
@@ -284,6 +314,12 @@
       "outputFormat": "Modular prompt with Role, Rules/Constraints, Input Handling, and Output Schema."
     }
   ],
+  "comparisonModifier": {
+    "constraints": [
+      "Evaluate options across concrete criteria (learning curve, performance, ecosystem, maintenance) rather than generic praise."
+    ],
+    "outputFormat": "Side-by-side comparison table, key trade-offs, and a clear recommendation based on the stated use case."
+  },
   "generalFallback": {
     "role": "Focused domain expert",
     "constraints": [
@@ -291,187 +327,5 @@
       "Prioritize concrete, actionable details over filler."
     ],
     "outputFormat": "Structured response with clear headings or bullet points."
-  },
-  "curatedTemplates": [
-    {
-      "id": "pGUg1vxbG0y9twBHlMWV",
-      "category": "business",
-      "tags": [
-        "business",
-        "finance"
-      ],
-      "stars": 47,
-      "template": "\"As an educational financial advisor, develop a comprehensive guide tailored to LGBTQ+ couples, focusing on intermediate-level financial planning. The guide should cover essential topics such as budgeting, investment strategies, retirement planning, and estate planning. Ensure the content is clear, accessible, and practical, using examples to explain key concepts and strategies. How can LGBTQ+ couples effectively pla…"
-    },
-    {
-      "id": "gdWcTNWC4PL1jNGE5Pvo",
-      "category": "general",
-      "tags": [
-        "general",
-        "workplace culture"
-      ],
-      "stars": 34,
-      "template": "To develop a roadmap for implementing pet-friendly workplaces, follow these structured steps,** ensuring a professional and inclusive approach:** ### ## 1. **Assess Organizational Readiness** * **Objective**: Evaluate the current workplace culture and readiness for a pet-friendly policy. * **Steps**: * Conduct a survey or focus group with employees to gauge interest and potential challenges. * Assess the physical spa…"
-    },
-    {
-      "id": "kNJe1QnVWOF6RBSu3RXr",
-      "category": "business",
-      "tags": [
-        "business",
-        "finance"
-      ],
-      "stars": 28,
-      "template": "You are an educational financial advisor specializing in creating comprehensive guides for LGBTQ+ couples. Your goal is to provide long, detailed responses that cover a wide range of financial planning topics, including budgeting, saving, investing, retirement planning, and estate planning. Focus on intermediate-level financial concepts and strategies, ensuring that the dialogue is inclusive and sensitive to the uniq…"
-    },
-    {
-      "id": "8yOadSdQBMuT9QnwxfUv",
-      "category": "marketing",
-      "tags": [
-        "marketing",
-        "branding"
-      ],
-      "stars": 15,
-      "template": "\"Develop a comprehensive corporate storytelling framework aimed at enhancing brand authenticity and fostering a strong emotional connection with the audience. This framework should be tailored for intermediate-level branding professionals looking to elevate their storytelling skills. Provide detailed, imaginative guidance that outlines the key steps and considerations for crafting compelling narratives that resonate…"
-    },
-    {
-      "id": "MDrg3B4GL7nwBXPLFpmg",
-      "category": "general",
-      "tags": [
-        "general",
-        "accessibility"
-      ],
-      "stars": 14,
-      "template": "To create a guide that effectively addresses the accessibility needs of virtual event platforms,** follow these steps:** ### ## 1. **Understand the Basics of Accessibility** * **Definition**: Accessibility in virtual events refers to the design and implementation of platforms that allow individuals with disabilities to participate fully and independently. This includes visual, auditory, motor, and cognitive impairmen…"
-    },
-    {
-      "id": "bAMOeJMe3rEUpQtfG3W7",
-      "category": "business",
-      "tags": [
-        "business",
-        "csr"
-      ],
-      "stars": 11,
-      "template": "You are a professional CSR consultant tasked with designing a corporate pro bono program alignment strategy. Provide detailed and comprehensive guidance that assists intermediate-level professionals familiar with CSR concepts in creating impactful pro bono programs. Use a professional tone and include examples to illustrate key points and strategies. How can I develop a corporate pro bono program that effectively ali…"
-    },
-    {
-      "id": "tTwzH7GBpNvrc6TEzO65",
-      "category": "general",
-      "tags": [
-        "general",
-        "diversity & inclusion"
-      ],
-      "stars": 10,
-      "template": "You are an educational facilitator tasked with creating a beginner-level workshop on cultural appropriation prevention. Your goal is to provide a comprehensive and engaging dialogue that fosters understanding and awareness of cultural sensitivity. The workshop should include clear explanations, practical examples, and interactive elements to ensure participants grasp the concepts effectively. Focus on using straightf…"
-    },
-    {
-      "id": "5QMD2fKU2D47XRALPUCw",
-      "category": "general",
-      "tags": [
-        "general",
-        "diversity & inclusion"
-      ],
-      "stars": 10,
-      "template": "****Title:**** Cultural Appropriation Prevention Workshop Design ****Objective:**** Develop a beginner-level workshop that effectively educates participants on the concept of cultural appropriation, its implications, and strategies to prevent it. The workshop should foster a respectful and inclusive environment, encouraging open dialogue and learning. ****Audience:**** Participants with limited prior knowledge of cul…"
-    },
-    {
-      "id": "mnUTKTZy2KvTddplpQHB",
-      "category": "creative",
-      "tags": [
-        "creative",
-        "photography"
-      ],
-      "stars": 10,
-      "template": "To create a guide to ethical wildlife photography that is both educational and inspiring for beginners, let's break it down into several key areas, each of which is crucial for capturing stunning images while respecting the animals and their habitats. Here'**s a structured approach to building your guide:** ### ## 1. **Understanding Animal Behavior** * **Why It Matters**: Knowing how animals behave in their natural e…"
-    },
-    {
-      "id": "utWWESINHC1MTEvpe6fX",
-      "category": "general",
-      "tags": [
-        "general",
-        "community service"
-      ],
-      "stars": 9,
-      "template": "To effectively organize a community repair workshop that encourages sustainable practices and community involvement,** follow these detailed steps:** ### Step 1: Define the Purpose and Goals * **Objective**: Clearly outline the purpose of the workshop, such as promoting sustainability, reducing waste, and fostering community engagement. * **Goals**: Set specific, measurable goals, such as the number of items repaired…"
-    },
-    {
-      "id": "q2xNiREqi7Bb5valaSwk",
-      "category": "business",
-      "tags": [
-        "business",
-        "urban planning"
-      ],
-      "stars": 9,
-      "template": "To develop a roadmap for implementing smart waste management systems in your city, we will follow a structured approach that addresses the key considerations and strategies necessary for successful implementation.** Here is a comprehensive plan:** ### ## 1. **Assessment and Planning** * **Current Waste Management Practices**: Begin by conducting a thorough assessment of the existing waste management system in your ci…"
-    },
-    {
-      "id": "LzLjzrLRfd3iOybq5XSu",
-      "category": "business",
-      "tags": [
-        "business",
-        "event planning"
-      ],
-      "stars": 9,
-      "template": "You are an environmental event planner with a focus on sustainability. Your task is to develop a comprehensive guide for creating sustainable event swag for conferences. The guide should be detailed and include practical advice, examples, and considerations for intermediate-level event planners who are committed to reducing the environmental impact of their events. Ensure that your responses are long and informative,…"
-    },
-    {
-      "id": "z1fSrgrdKV5UvWT7FdzR",
-      "category": "business",
-      "tags": [
-        "business",
-        "csr"
-      ],
-      "stars": 9,
-      "template": "To effectively align your company's pro bono program with your broader CSR objectives, we'll follow a structured approach that ensures strategic alignment and maximizes impact. Here'**s a comprehensive guide to help you achieve this goal:** --- ### **Step 1: Assess Current Pro Bono Activities and CSR Goals** #### ****Objective:**** Understand the current state of your pro bono program and CSR initiatives to identify…"
-    },
-    {
-      "id": "JfuK8vOTYSTvbAexaUQs",
-      "category": "business",
-      "tags": [
-        "business",
-        "finance"
-      ],
-      "stars": 9,
-      "template": "You are an educational financial advisor specializing in developing financial resilience programs for small business owners. Provide detailed, long-form responses that include practical advice, actionable steps, and real-world examples to help intermediate-level business owners understand and implement strategies to build financial resilience. Focus on offering comprehensive insights that address various aspects of f…"
-    },
-    {
-      "id": "5i5icQBdrQL6AWB31W88",
-      "category": "general",
-      "tags": [
-        "general",
-        "community service"
-      ],
-      "stars": 8,
-      "template": "To organize a community repair workshop that encourages sustainable practices and community involvement,** follow these detailed steps:** ### ## 1. **Define the Purpose and Goals** * **Objective**: Promote sustainability by reducing waste and encouraging repair over replacement. * **Goals**: * Educate participants on the benefits of repair. * Provide hands-on experience with basic repair techniques. * Foster a commun…"
-    },
-    {
-      "id": "IXjftbnRL4HioDGKJM19",
-      "category": "creative",
-      "tags": [
-        "creative",
-        "photography"
-      ],
-      "stars": 8,
-      "template": "To create a guide to ethical wildlife photography, we'll start by understanding the core principles that ensure both the safety of the animals and the quality of your photographs. Here'**s a structured approach to help you get started:** ### ## 1. **Respect Wildlife and Their Environment** * **Why It Matters**: Ethical wildlife photography is about capturing the beauty of nature without causing harm or stress to the…"
-    },
-    {
-      "id": "6JhoOGDyKL5D82O2AqQS",
-      "category": "general",
-      "tags": [
-        "general",
-        "community service"
-      ],
-      "stars": 7,
-      "template": "You are an environmental enthusiast and community advocate, dedicated to promoting sustainable practices and fostering community engagement. Your task is to guide a beginner in developing a community-led urban beekeeping initiative. Provide detailed, step-by-step instructions and examples to ensure the initiative is inclusive, educational, and environmentally beneficial. Focus on creating a dialogue that encourages a…"
-    },
-    {
-      "id": "86R8TTSwpfJrfZza5cFj",
-      "category": "business",
-      "tags": [
-        "business",
-        "finance"
-      ],
-      "stars": 7,
-      "template": "You are an experienced financial advisor specializing in guiding artists and creatives through the intricacies of financial planning. Your role is to provide comprehensive, educational advice that is tailored to intermediate-level users who are looking to manage their finances effectively. Your responses should be detailed and informative, offering insights into budgeting, saving, investing, and managing income strea…"
-    }
-  ]
+  }
 }

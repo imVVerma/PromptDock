@@ -6,7 +6,13 @@ Chronological log of project setup, fixes, UI/UX refinements, and open next step
 
 ## 2026-12-15
 
-### 6. UX Polish, Same-Page Workspace Drawer, Sticky Controls & Multi-Provider APIs
+### 7. Context-Aware Linter & Weighted Deterministic Enhancer (`lint.ts`, `local.ts`, `fallback_patterns.json`)
+- **Context-Aware Directives (`lib/enhance/lint.ts`):** Added `analyzePrompt()` with directive-aware regexes so domain nouns (`"JSON parsing error"`) and conversational phrases (`"without forgetting"`) no longer falsely suppress `<output_format>` or `<constraints>`, plus `isUltraShort` (`<= 2` words) detection.
+- **Weighted Intents & Clean Schema (`lib/enhance/fallback_patterns.json`):** Removed dead `curatedTemplates`/`enhancementLevels` keys; added `strongKeywords` (+3), `keywords` (+1), `negativeKeywords` (-2), new `creator_media` and `onboarding_roadmap` intents, and `comparisonModifier`.
+- **Compound Blending & Guardrails (`lib/enhance/local.ts`, `lib/enhance/local.test.ts`):** Blended domain `<role>` + `comparisonModifier` output format for comparison queries, always rendered `<role>` (including `generalFallback.role` when unmatched), and prepended a clarifying-questions constraint for ultra-short inputs (`"debug"`).
+- **Verified:** All 8 benchmark prompts + `typecheck`, `vitest` (13/13), `wxt build -b firefox` (`118.99 kB`), and `web-ext lint` (0 errors/warnings).
+
+### 6. UX Polish, Same-Page Workspace Drawer, Sticky Controls & Multi-Provider APIs (`bbcf673`)
 - **Clean Live State (`entrypoints/content.ts`, `lib/storage.ts`):**
   - Removed stale `savedPrompts` pre-fill on modal open; modal now reads exclusively from the host chat box. Opening on an empty chat box keeps `Original` and `Enhanced` blank with `Replace in chat` disabled.
   - Added reactive clearing: clearing `Original` immediately resets `Enhanced` and disables `Replace in chat`.
