@@ -6,7 +6,19 @@ Chronological log of project setup, fixes, UI/UX refinements, and open next step
 
 ## 2026-12-15
 
-### 7. Context-Aware Linter & Weighted Deterministic Enhancer (`lint.ts`, `local.ts`, `fallback_patterns.json`)
+### 8. Focus-Trap Shields, Voice Input Detection, Adaptive Positioning & Exclusive Overlays
+- **ChatGPT Focus-Trap Fix (`entrypoints/content.ts`, `lib/ui/workspace.ts`):**
+  - Added bubbling Shadow DOM event shields (`keydown`, `keyup`, `keypress`, `input`, `beforeinput`, `paste`, `focusin`, `focusout`, `mousedown`, `pointerdown`) on `panel`, `wsDrawer`, and `host`, plus a capturing `focusin` guard that restores Shadow DOM editable focus when host scripts hijack focus without a user click.
+  - Added explicit `requestAnimationFrame` `.focus()` on modal open (`orig` / `enh`) and `workspaceController.focusDraft()`.
+- **Voice Typing & Programmatic Input (`entrypoints/content.ts`):**
+  - Added `input`, `change`, `paste`, `compositionend`, `keyup`, and a debounced `MutationObserver` (`characterData`, `childList`, `subtree`) on the active chat input so dictated/pasted text immediately highlights `Enhance`.
+- **Selectors, Anchoring & Perplexity (`lib/constants.ts`, `lib/providers/dom.ts`, `lib/providers/index.ts`):**
+  - Added `chat.openai.com`, visible-first `firstMatch()`, React-safe `setNativeControlValue()` in `writeText()`, and per-platform `findComposerAnchor()` (`unified-composer` / `composer-background` for ChatGPT, `chat-input-grid-container` for Claude, `input-area-v2` / `rich-textarea` for Gemini, `#ask-input` / `composer-container` for Perplexity).
+- **Adaptive Positioning & Mutually Exclusive Overlays (`entrypoints/content.ts`, `entrypoints/background.ts`):**
+  - Positioned pop-up above bottom-docked inputs (`spaceBelow < 260px`) or on whichever side has more space for centered New Chat inputs, clamped inside the viewport.
+  - Enforced strict mutual exclusivity between the floating pop-up, the docked Workspace drawer, and toolbar `sidebarAction.toggle()` (`CLOSE_OVERLAYS`).
+
+### 7. Context-Aware Linter & Weighted Deterministic Enhancer (`21c0c32`)
 - **Context-Aware Directives (`lib/enhance/lint.ts`):** Added `analyzePrompt()` with directive-aware regexes so domain nouns (`"JSON parsing error"`) and conversational phrases (`"without forgetting"`) no longer falsely suppress `<output_format>` or `<constraints>`, plus `isUltraShort` (`<= 2` words) detection.
 - **Weighted Intents & Clean Schema (`lib/enhance/fallback_patterns.json`):** Removed dead `curatedTemplates`/`enhancementLevels` keys; added `strongKeywords` (+3), `keywords` (+1), `negativeKeywords` (-2), new `creator_media` and `onboarding_roadmap` intents, and `comparisonModifier`.
 - **Compound Blending & Guardrails (`lib/enhance/local.ts`, `lib/enhance/local.test.ts`):** Blended domain `<role>` + `comparisonModifier` output format for comparison queries, always rendered `<role>` (including `generalFallback.role` when unmatched), and prepended a clarifying-questions constraint for ultra-short inputs (`"debug"`).

@@ -47,6 +47,7 @@ export interface WorkspaceOptions {
 
 export interface WorkspaceController {
   loadDraft(text: string, tab?: 'playground' | 'history' | 'vault'): void;
+  focusDraft(): void;
   openSettings(open?: boolean): void;
   refreshAll(): Promise<void>;
 }
@@ -994,6 +995,11 @@ export function mountWorkspaceUI(
       pgStatus.textContent = '';
       syncPlaygroundButtons();
       switchTab(tab);
+    },
+    focusDraft() {
+      if (activeTab === 'playground') {
+        requestAnimationFrame(() => pgDraft.focus());
+      }
     },
     openSettings(open = true) {
       settingsDrawer.classList.toggle('ws-hidden', !open);

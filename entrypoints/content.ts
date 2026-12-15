@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { HOST_PATTERNS, HOST_TO_PROVIDER } from '../lib/constants';
-import { ADAPTERS, testWriteText } from '../lib/providers';
-import { readText, writeText } from '../lib/providers/dom';
+import { ADAPTERS, findComposerAnchor, testWriteText } from '../lib/providers';
+import { isVisibleNode, readText, writeText } from '../lib/providers/dom';
 import { mountWorkspaceUI, WORKSPACE_CSS, type WorkspaceBridge } from '../lib/ui/workspace';
 import {
   DEFAULT_FOLDERS,
@@ -84,7 +84,7 @@ const MODAL_CSS = `
 .panel {
   position: fixed;
   z-index: 2147483646;
-  width: min(470px, calc(100vw - 24px));
+  width: min(470px, calc(100vw - 32px));
   max-height: 75vh;
   background: var(--pd-bg, #ffffff);
   color: var(--pd-text, #0f172a);
@@ -385,6 +385,18 @@ const MODAL_CSS = `
 `;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const SHIELD_EVENTS = [
+  'keydown',
+  'keyup',
+  'keypress',
+  'input',
+  'beforeinput',
+  'paste',
+  'focusin',
+  'focusout',
+  'mousedown',
+  'pointerdown',
+] as const;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) {
   const e = document.createElement(tag);
@@ -425,34 +437,6 @@ function createBookmarkIcon() {
   return createIcon(['M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z']);
 }
 
-function isElementVisible(node: HTMLElement | null): node is HTMLElement {
-  if (!node || !node.isConnected) return false;
-  const r = node.getBoundingClientRect();
-  if (r.width <= 0 || r.height <= 0) return false;
-  const cs = getComputedStyle(node);
-  return cs.display !== 'none' && cs.visibility !== 'hidden';
-}
-
-function getComposerContainer(input: HTMLElement, sendBtn: HTMLElement | null): HTMLElement {
-  const inputRect = input.getBoundingClientRect();
-  let best: HTMLElement = input;
-  let current: HTMLElement | null = input.parentElement;
-
-  for (let i = 0; i < 6 && current; i++) {
-    if (current === document.body || current === document.documentElement) break;
-    const r = current.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && r.height <= 360 && r.width <= Math.min(window.innerWidth - 12, inputRect.width + 280)) {
-      const cs = getComputedStyle(current);
-      const hasSend = sendBtn ? current.contains(sendBtn) : false;
-      const isRoundedCard = parseFloat(cs.borderRadius) >= 12 || current.tagName === 'FORM';
-      if (hasSend && isRoundedCard) return current;
-      if (r.height <= Math.max(220, inputRect.height + 110)) best = current;
-    }
-    current = current.parentElement;
-  }
-  return best;
-}
-
 function getBottomRightClusterPoint(
   composer: HTMLElement,
   input: HTMLElement,
@@ -461,7 +445,7 @@ function getBottomRightClusterPoint(
   const compRect = composer.getBoundingClientRect();
   const inputRect = input.getBoundingClientRect();
   const candidates = Array.from(composer.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((node) => {
-    if (!isElementVisible(node)) return false;
+    if (!isVisibleNode(node)) return false;
     const r = node.getBoundingClientRect();
     return r.width >= 16 && r.height >= 16 && r.width <= 220 && r.height <= 64;
   });
@@ -474,7 +458,7 @@ function getBottomRightClusterPoint(
   });
 
   let anchorBtn: HTMLElement | null = null;
-  if (isElementVisible(sendBtn) && composer.contains(sendBtn)) {
+  if (isVisibleNode(sendBtn) && composer.contains(sendBtn)) {
     anchorBtn = sendBtn;
   } else if (rightHalf.length > 0) {
     rightHalf.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
@@ -504,7 +488,7 @@ function getBottomRightClusterPoint(
     return { left: leftmost, cy: rowCy };
   }
 
-  if (isElementVisible(sendBtn)) {
+  if (isVisibleNode(sendBtn)) {
     const sr = sendBtn.getBoundingClientRect();
     if (Math.abs(sr.top - compRect.bottom) < 80 && Math.abs(sr.left - compRect.right) < 120) {
       return { left: sr.left, cy: sr.top + sr.height / 2 };
@@ -568,10 +552,14 @@ export default defineContentScript({
     const origLabel = el('label', 'field-label', 'Original');
     const orig = el('textarea', 'orig-box') as HTMLTextAreaElement;
     orig.rows = 2;
+    orig.readOnly = false;
+    orig.disabled = false;
     orig.placeholder = 'Type or read prompt from chat box…';
 
     const enhLabel = el('label', 'field-label', 'Enhanced (editable)');
     const enh = el('textarea', 'enh-box') as HTMLTextAreaElement;
+    enh.readOnly = false;
+    enh.disabled = false;
     enh.placeholder = 'Structured prompt will appear here…';
 
     // Quick Save to Folder Picker
@@ -634,6 +622,11 @@ export default defineContentScript({
     let trackedInput: HTMLElement | null = null;
     let trackedAnchor: HTMLElement | null = null;
     let rafPending = false;
+    let inputCheckTimer: number | null = null;
+    let lastShadowEditable: HTMLElement | null = null;
+    let lastShadowInteractionAt = 0;
+    let lastHostPointerAt = 0;
+
     let uiConfig: PublicUIConfig = {
       mode: 'local',
       llmProvider: 'openrouter',
@@ -679,7 +672,8 @@ export default defineContentScript({
         return;
       }
       trigger.classList.remove('hidden');
-      const input = adapter.getInput();
+      const rawInput = adapter.getInput();
+      const input = isVisibleNode(rawInput) ? rawInput : null;
       const len = input ? readText(input).trim().length : 0;
       const ready = uiConfig.triggerMode === 'always' ? true : len >= 10;
       trigger.classList.toggle('ready', ready);
@@ -689,9 +683,11 @@ export default defineContentScript({
     function positionOverlay() {
       rafPending = false;
       const rawInput = adapter.getInput();
-      const input = isElementVisible(rawInput) ? rawInput : null;
+      const input = isVisibleNode(rawInput) ? rawInput : null;
       if (input !== trackedInput) {
         rebindObservers(input);
+      } else if (input && (!trackedAnchor || !trackedAnchor.isConnected)) {
+        trackedAnchor = findComposerAnchor(adapter, input, adapter.getSendButton());
       }
 
       const vw = window.innerWidth;
@@ -700,7 +696,7 @@ export default defineContentScript({
       const pillW = pillRect.width || 88;
       const pillH = pillRect.height || 28;
 
-      if (input && trackedAnchor) {
+      if (input && trackedAnchor && isVisibleNode(trackedAnchor)) {
         const rect = trackedAnchor.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < vh) {
           const cluster = getBottomRightClusterPoint(trackedAnchor, input, adapter.getSendButton());
@@ -711,7 +707,7 @@ export default defineContentScript({
             pillLeft = Math.max(rect.left + 8, Math.min(vw - pillW - 12, cluster.left - pillW - 8));
             pillTop = Math.max(8, Math.min(vh - pillH - 8, cluster.cy - pillH / 2));
           } else {
-            pillLeft = Math.max(12, Math.min(vw - pillW - 12, rect.right - pillW - 12));
+            pillLeft = Math.max(16, Math.min(vw - pillW - 16, rect.right - pillW - 12));
             pillTop = Math.max(8, Math.min(vh - pillH - 8, rect.bottom - pillH - 10));
           }
 
@@ -721,16 +717,30 @@ export default defineContentScript({
           trigger.style.bottom = 'auto';
 
           if (isOpen) {
-            const panelW = Math.min(470, vw - 24);
-            const rightBound = drawerOpen ? Math.max(panelW + 12, vw - 392) : vw - 12;
-            const panelLeft = Math.max(12, Math.min(rightBound - panelW, rect.right - panelW));
+            const spaceAbove = rect.top;
+            const spaceBelow = vh - rect.bottom;
+            const panelW = Math.min(470, vw - 32);
+            const rightClamp = Math.max(16, vw - rect.right);
+            const panelLeft = Math.max(16, Math.min(vw - panelW - rightClamp, vw - panelW - 16));
+
             panel.style.left = `${Math.round(panelLeft)}px`;
             panel.style.right = 'auto';
-            panel.style.top = 'auto';
-            if (rect.top >= 320) {
-              panel.style.bottom = `${Math.round(vh - rect.top + 10)}px`;
+
+            if (spaceBelow < 260) {
+              // Bottom-docked active chat: anchor above composer
+              panel.style.top = 'auto';
+              panel.style.bottom = `${Math.round(Math.max(16, vh - rect.top + 10))}px`;
+              panel.style.maxHeight = `${Math.round(Math.max(220, Math.min(520, spaceAbove - 24)))}px`;
+            } else if (spaceBelow >= spaceAbove) {
+              // Centered hero (New Chat) with more space below
+              panel.style.top = `${Math.round(Math.max(16, rect.bottom + 10))}px`;
+              panel.style.bottom = 'auto';
+              panel.style.maxHeight = `${Math.round(Math.max(220, Math.min(520, spaceBelow - 24)))}px`;
             } else {
-              panel.style.bottom = '20px';
+              // Centered hero with more space above
+              panel.style.top = 'auto';
+              panel.style.bottom = `${Math.round(Math.max(16, vh - rect.top + 10))}px`;
+              panel.style.maxHeight = `${Math.round(Math.max(220, Math.min(520, spaceAbove - 24)))}px`;
             }
           }
           updateTriggerReadiness();
@@ -738,6 +748,7 @@ export default defineContentScript({
         }
       }
 
+      // Fallback only when no host composer is present
       trigger.style.left = 'auto';
       trigger.style.top = 'auto';
       trigger.style.right = '20px';
@@ -745,8 +756,9 @@ export default defineContentScript({
       if (isOpen) {
         panel.style.left = 'auto';
         panel.style.top = 'auto';
-        panel.style.right = drawerOpen ? '396px' : '20px';
+        panel.style.right = '20px';
         panel.style.bottom = '56px';
+        panel.style.maxHeight = '75vh';
       }
       updateTriggerReadiness();
     }
@@ -757,7 +769,18 @@ export default defineContentScript({
       requestAnimationFrame(positionOverlay);
     }
 
+    function scheduleInputCheck() {
+      if (inputCheckTimer !== null) window.clearTimeout(inputCheckTimer);
+      inputCheckTimer = window.setTimeout(() => {
+        inputCheckTimer = null;
+        updateTriggerReadiness();
+        schedulePosition();
+      }, 30);
+    }
+
     const resizeObserver = new ResizeObserver(() => schedulePosition());
+    const inputMutationObserver = new MutationObserver(() => scheduleInputCheck());
+
     const onInputActivity = () => {
       updateTriggerReadiness();
       schedulePosition();
@@ -766,15 +789,29 @@ export default defineContentScript({
     function rebindObservers(input: HTMLElement | null) {
       if (trackedInput) {
         trackedInput.removeEventListener('input', onInputActivity);
+        trackedInput.removeEventListener('change', onInputActivity);
+        trackedInput.removeEventListener('paste', scheduleInputCheck);
+        trackedInput.removeEventListener('compositionend', onInputActivity);
         trackedInput.removeEventListener('keyup', onInputActivity);
       }
       resizeObserver.disconnect();
+      inputMutationObserver.disconnect();
+
       trackedInput = input;
-      trackedAnchor = input ? getComposerContainer(input, adapter.getSendButton()) : null;
+      trackedAnchor = input ? findComposerAnchor(adapter, input, adapter.getSendButton()) : null;
+
       if (trackedInput) {
         trackedInput.addEventListener('input', onInputActivity);
+        trackedInput.addEventListener('change', onInputActivity);
+        trackedInput.addEventListener('paste', scheduleInputCheck);
+        trackedInput.addEventListener('compositionend', onInputActivity);
         trackedInput.addEventListener('keyup', onInputActivity);
         resizeObserver.observe(trackedInput);
+        inputMutationObserver.observe(trackedInput, {
+          characterData: true,
+          childList: true,
+          subtree: true,
+        });
       }
       if (trackedAnchor && trackedAnchor !== trackedInput) {
         resizeObserver.observe(trackedAnchor);
@@ -782,6 +819,9 @@ export default defineContentScript({
     }
 
     function setOpen(open: boolean) {
+      if (open && drawerOpen) {
+        setDrawerOpen(false);
+      }
       isOpen = open;
       panel.classList.toggle('open', open);
       trigger.classList.toggle('open', open);
@@ -791,10 +831,93 @@ export default defineContentScript({
     }
 
     function setDrawerOpen(open: boolean) {
+      if (open && isOpen) {
+        isOpen = false;
+        panel.classList.remove('open');
+        trigger.classList.remove('open');
+        savePicker.classList.add('hidden');
+      }
       drawerOpen = open;
       wsDrawer.classList.toggle('open', open);
       schedulePosition();
     }
+
+    // --- Event Shields against ChatGPT/Radix focus traps & keystroke hijacking ---
+    function handleKeyShortcuts(e: KeyboardEvent) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        togglePanel();
+        return true;
+      }
+      if (e.key === 'Escape') {
+        if (drawerOpen) {
+          e.preventDefault();
+          setDrawerOpen(false);
+          return true;
+        }
+        if (isOpen) {
+          e.preventDefault();
+          setOpen(false);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function installShadowEventShield(container: HTMLElement) {
+      for (const evtName of SHIELD_EVENTS) {
+        container.addEventListener(
+          evtName,
+          (e) => {
+            if (evtName === 'keydown') {
+              handleKeyShortcuts(e as KeyboardEvent);
+            }
+            const target = e.target as HTMLElement | null;
+            if (
+              target &&
+              (target instanceof HTMLTextAreaElement ||
+                target instanceof HTMLInputElement ||
+                target instanceof HTMLSelectElement)
+            ) {
+              lastShadowEditable = target;
+              lastShadowInteractionAt = Date.now();
+            }
+            e.stopPropagation();
+          },
+          false,
+        );
+      }
+    }
+
+    installShadowEventShield(panel);
+    installShadowEventShield(wsDrawer);
+    installShadowEventShield(host);
+
+    // Defeat capturing document-level focus traps (e.g., ChatGPT redirecting focus back to #prompt-textarea)
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!e.composedPath().includes(host)) {
+          lastHostPointerAt = Date.now();
+        }
+      },
+      true,
+    );
+
+    document.addEventListener(
+      'focusin',
+      (e) => {
+        if (!isOpen && !drawerOpen) return;
+        const target = e.target as HTMLElement | null;
+        if (!target || e.composedPath().includes(host)) return;
+        const recentShadowInteraction = Date.now() - lastShadowInteractionAt < 250;
+        const recentPageClick = Date.now() - lastHostPointerAt < 250;
+        if (recentShadowInteraction && !recentPageClick && lastShadowEditable && lastShadowEditable.isConnected) {
+          requestAnimationFrame(() => lastShadowEditable?.focus());
+        }
+      },
+      true,
+    );
 
     // Shared Workspace bridge over runtime messages (keeps API key isolated from content script)
     const contentWorkspaceBridge: WorkspaceBridge = {
@@ -937,8 +1060,8 @@ export default defineContentScript({
       }
       void refreshUIConfig();
 
-      // Single source of truth: read ONLY the live host chat input
-      const input = adapter.getInput();
+      const rawInput = adapter.getInput();
+      const input = isVisibleNode(rawInput) ? rawInput : null;
       const liveText = input ? readText(input) : '';
 
       originalText = liveText;
@@ -949,14 +1072,21 @@ export default defineContentScript({
 
       if (!input) {
         setStatus(`Couldn't find the ${adapter.label} input box. Type a prompt above and click Enhance.`, true);
-        orig.focus();
+        lastShadowEditable = orig;
+        lastShadowInteractionAt = Date.now();
+        requestAnimationFrame(() => orig.focus());
         return;
       }
 
       if (liveText.trim()) {
+        lastShadowEditable = enh;
+        lastShadowInteractionAt = Date.now();
         void runEnhance(liveText);
+        requestAnimationFrame(() => enh.focus());
       } else {
-        orig.focus();
+        lastShadowEditable = orig;
+        lastShadowInteractionAt = Date.now();
+        requestAnimationFrame(() => orig.focus());
       }
     }
 
@@ -1005,17 +1135,17 @@ export default defineContentScript({
 
     workspaceBtn.addEventListener('click', () => {
       const handoffDraft = (orig.value || enh.value).trim();
+      const draftToPass = orig.value.trim() ? orig.value : enh.value;
+      setOpen(false);
       setDrawerOpen(true);
       workspaceController.openSettings(false);
-      if (handoffDraft) {
-        workspaceController.loadDraft(orig.value.trim() ? orig.value : enh.value, 'playground');
-      } else {
-        workspaceController.loadDraft('', 'playground');
-      }
+      workspaceController.loadDraft(handoffDraft ? draftToPass : '', 'playground');
       void workspaceController.refreshAll();
+      workspaceController.focusDraft();
     });
 
     settingsBtn.addEventListener('click', () => {
+      setOpen(false);
       setDrawerOpen(true);
       workspaceController.openSettings(true);
     });
@@ -1025,7 +1155,6 @@ export default defineContentScript({
       void runEnhance(originalText);
     });
 
-    // Reactive clearing: clearing Original resets Enhanced and disables Replace in chat
     orig.addEventListener('input', () => {
       originalText = orig.value;
       if (!orig.value.trim()) {
@@ -1090,24 +1219,25 @@ export default defineContentScript({
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'e') {
-        e.preventDefault();
-        togglePanel();
-      } else if (e.key === 'Escape') {
-        if (drawerOpen) {
-          e.preventDefault();
-          setDrawerOpen(false);
-        } else if (isOpen) {
-          e.preventDefault();
-          setOpen(false);
-        }
+      handleKeyShortcuts(e);
+    });
+
+    browser.runtime.onMessage.addListener((msg: unknown) => {
+      if (msg && typeof msg === 'object' && (msg as { type?: string }).type === 'CLOSE_OVERLAYS') {
+        setOpen(false);
+        setDrawerOpen(false);
       }
     });
 
     window.addEventListener('resize', schedulePosition, { passive: true });
     window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
 
-    const domObserver = new MutationObserver(() => schedulePosition());
+    const domObserver = new MutationObserver(() => {
+      if (trackedInput && !trackedInput.isConnected) {
+        rebindObservers(null);
+      }
+      schedulePosition();
+    });
     if (document.body) {
       domObserver.observe(document.body, { childList: true, subtree: true });
     }

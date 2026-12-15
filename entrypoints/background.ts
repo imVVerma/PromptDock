@@ -102,12 +102,15 @@ function valid(m: any): m is Msg {
 
 export default defineBackground(() => {
   // Synchronous toggle inside user-gesture callback (no await before sidebarAction.toggle)
-  browser.action.onClicked.addListener(() => {
+  browser.action.onClicked.addListener((tab) => {
     const sidebarApi = (browser as any).sidebarAction;
     if (sidebarApi && typeof sidebarApi.toggle === 'function') {
       sidebarApi.toggle();
     } else {
       void browser.tabs.create({ url: browser.runtime.getURL('/sidepanel.html') });
+    }
+    if (tab?.id !== undefined) {
+      void browser.tabs.sendMessage(tab.id, { type: 'CLOSE_OVERLAYS' }).catch(() => {});
     }
   });
 

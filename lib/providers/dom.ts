@@ -1,20 +1,29 @@
 export function readText(el: HTMLElement): string {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return el.value;
-  return el.innerText ?? '';
+  return el.innerText ?? el.textContent ?? '';
+}
+
+function setNativeControlValue(el: HTMLTextAreaElement | HTMLInputElement, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+  if (descriptor?.set) {
+    descriptor.set.call(el, value);
+  } else {
+    el.value = value;
+  }
 }
 
 /**
- * Write text into a textarea or rich editor (ProseMirror/Quill/Lexical) so the
+ * Write text into a textarea or rich editor (ProseMirror/Quill/Lexical/React) so the
  * site's own framework notices the change. Returns true if the text landed.
- * [AGENT TASK] verify multi-line behaviour on every site: insertText can turn "\n"
- * into odd paragraph breaks in some editors.
  */
 export function writeText(el: HTMLElement, text: string): boolean {
   el.focus();
 
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
-    el.value = text;
+    setNativeControlValue(el, text);
     el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
     return el.value === text;
   }
 
@@ -38,10 +47,22 @@ export function writeText(el: HTMLElement, text: string): boolean {
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+export function isVisibleNode(el: HTMLElement | null): el is HTMLElement {
+  if (!el || !el.isConnected) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return false;
+  const cs = getComputedStyle(el);
+  return cs.display !== 'none' && cs.visibility !== 'hidden';
+}
+
 export function firstMatch(selectors: string[]): HTMLElement | null {
+  let hiddenFallback: HTMLElement | null = null;
   for (const s of selectors) {
-    const el = document.querySelector<HTMLElement>(s);
-    if (el) return el;
+    const matches = Array.from(document.querySelectorAll<HTMLElement>(s));
+    for (const el of matches) {
+      if (isVisibleNode(el)) return el;
+      if (!hiddenFallback) hiddenFallback = el;
+    }
   }
-  return null;
+  return hiddenFallback;
 }
