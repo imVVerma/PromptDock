@@ -6,6 +6,22 @@ Chronological log of project setup, fixes, UI/UX refinements, and open next step
 
 ## 2026-12-15
 
+### 5. Sidebar Workspace, Pencil Trigger, Pattern Scraper & Unified Settings
+- **Pattern Scraper & Fallback Knowledge Base (`scripts/scrape_prompt_patterns.py`, `lib/enhance/fallback_patterns.json`):**
+  - Built and ran `scrape_prompt_patterns.py` to harvest 72 prompt entries from `https://www.promptly.fyi/api/prompts` and 3 enhancement rule sets / 4 directives from `https://github.com/prasoonk1204/Promptly.ai.git`.
+  - Normalized into 7 intent rule buckets (`web_dev`, `coding_dev`, `summarization`, `research_analysis`, `writing_content`, `education_learning`, `system_prompt`) + 18 curated templates inside `lib/enhance/fallback_patterns.json`.
+  - Wired `fallback_patterns.json` into `lib/enhance/local.ts` (verbatim task preservation, empty-section omission, `Auto / Markdown / XML` format override).
+- **Firefox / Zen Sidebar Workspace & Retained Popup (`entrypoints/sidepanel/`, `entrypoints/popup/`, `entrypoints/background.ts`):**
+  - Added WXT `sidepanel` entrypoint generating Firefox/Zen `sidebar_action` (`sidepanel.html`, `open_at_install: false`) with a light-themed 3-tab UI (**Playground**, **History**, **Vault**).
+  - Automatic enhancement **History** logging (`id`, `timestamp`, `platform`, `verbatimPrompt`, `enhancedPrompt`, `mode: 'api' | 'fallback'`, `formatUsed`) with configurable retention (`50`, `200`, `Unlimited`) and Clear History.
+  - Categorized **Vault** (`Coding & Dev`, `Writing & Content`, `Research & Analysis`, `System Prompts`, `Uncategorized`) with favorites, inline editing, and JSON backup import/export.
+  - Retained and upgraded `entrypoints/popup/` (light theme, fixed favorite/DOM bugs, `Open Workspace ↗` button, unified settings).
+  - Updated `entrypoints/background.ts` to validate and handle `OPEN_WORKSPACE`, `GET_UI_CONFIG`, `UPDATE_UI_CONFIG`, `ENHANCE`, and `SAVE_PROMPT` (keeping `apiKey` isolated from content scripts).
+- **In-Page Modal & Pencil Trigger (`entrypoints/content.ts`):**
+  - Switched trigger icon to a clean geometric **Pencil** SVG (`createPencilIcon`) anchored left of the bottom-right controls.
+  - Added **Open Workspace ↗**, inline **⚙ Settings** drawer (mode, output format, trigger highlight behavior), **Enhance** loading spinner, and quick category save picker (`Save` → category chips).
+- **Documentation (`README.md`):** Documented Workspace, fallback scraper, and noted Local LLM (Ollama / LM Studio) as a future exploration while keeping permissions minimal.
+
 ### 4. Dock Glyph & Bottom-Right Control-Cluster Positioning (`bcaa8fe`)
 - **Iconography (`entrypoints/content.ts`):** Replaced the sparkle/wand SVG (`createWandIcon`) with a clean structured-prompt dock glyph (`createDockIcon`) so the extension trigger is distinct from native AI sparkle icons.
 - **Trigger Placement (`entrypoints/content.ts`, `lib/providers/index.ts`):**

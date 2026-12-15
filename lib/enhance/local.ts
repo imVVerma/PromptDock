@@ -1,79 +1,90 @@
-import type { ProviderId } from '../types';
+import type { EnhanceTarget, OutputFormatPref } from '../types';
+import fallbackPatterns from './fallback_patterns.json';
 import { lintPrompt } from './lint';
 
-interface ScaffoldDefaults {
+interface IntentRule {
+  id: string;
+  label: string;
+  category: string;
+  keywords: string[];
+  role: string;
   constraints: string[];
   outputFormat: string;
 }
 
-function inferDefaults(text: string): ScaffoldDefaults {
-  const t = text.toLowerCase();
+function matchIntent(text: string): IntentRule | null {
+  const lower = text.toLowerCase();
+  let best: IntentRule | null = null;
+  let bestScore = 0;
 
-  if (/\b(website|web\s?app|landing page|site|html|css|frontend|ui|portfolio|club)\b/.test(t)) {
-    return {
-      constraints: [
-        'Keep the design responsive, accessible, and easy to navigate.',
-        'Avoid unnecessary complexity; recommend a clear, practical stack.',
-      ],
-      outputFormat: 'Suggested tech stack, key pages/sections, and step-by-step build plan.',
-    };
+  for (const rule of fallbackPatterns.intents as IntentRule[]) {
+    let score = 0;
+    for (const kw of rule.keywords) {
+      const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`\\b${escaped}\\b`, 'i').test(lower)) {
+        score += kw.includes(' ') ? 2 : 1;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = rule;
+    }
   }
+  return best;
+}
 
-  if (/\b(code|function|bug|error|fix|script|api|typescript|javascript|python|sql|query)\b/.test(t)) {
-    return {
-      constraints: [
-        'Handle edge cases cleanly and keep dependencies minimal.',
-        'Flag any assumptions before making breaking changes.',
-      ],
-      outputFormat: 'Working code snippet followed by a concise explanation of key choices.',
-    };
-  }
-
-  if (/\b(write|draft|email|essay|summarize|summary|blog|post|article|message|report)\b/.test(t)) {
-    return {
-      constraints: [
-        'Keep the tone clear, concise, and tailored to the audience.',
-        'Stick to concrete points without filler.',
-      ],
-      outputFormat: 'Structured response with clear headings or bullet points.',
-    };
-  }
-
-  return {
-    constraints: ['State any key assumptions briefly if the request is ambiguous.'],
-    outputFormat: 'Structured, concise response using clear headings or bullet points.',
-  };
+export function resolveOutputFormat(provider: EnhanceTarget, formatOverride: OutputFormatPref = 'auto'): 'markdown' | 'xml' {
+  if (formatOverride === 'xml') return 'xml';
+  if (formatOverride === 'markdown') return 'markdown';
+  return provider === 'claude' ? 'xml' : 'markdown';
 }
 
 /**
- * No-network enhancer. Keeps the user's text VERBATIM as the task and adds
- * sensible, non-empty scaffolding only for missing sections. Never rewrites wording.
- * Claude gets XML-style tags, other providers get markdown headings.
+ * Deterministic offline enhancer powered by fallback_patterns.json.
+ * Preserves the user's text VERBATIM as the task, omits empty sections,
+ * and infers domain-aware role/constraints/output-format only when needed.
  */
-export function enhanceLocal(provider: ProviderId, original: string) {
+export function enhanceLocal(
+  provider: EnhanceTarget,
+  original: string,
+  formatOverride: OutputFormatPref = 'auto',
+) {
   const trimmed = original.trim();
   const warnings = lintPrompt(trimmed);
   const needsFormat = warnings.some((x) => x.includes('output format'));
   const needsConstraints = warnings.some((x) => x.includes('constraints'));
-  const defaults = inferDefaults(trimmed);
+  const isShort = warnings.some((x) => x.includes('Very short'));
 
-  if (provider === 'claude') {
-    const parts = [`<task>\n${trimmed}\n</task>`];
-    if (needsConstraints && defaults.constraints.length > 0) {
-      parts.push(`<constraints>\n${defaults.constraints.map((c) => `- ${c}`).join('\n')}\n</constraints>`);
+  const matched = matchIntent(trimmed);
+  const fallback = fallbackPatterns.generalFallback;
+  const role = matched?.role ?? fallback.role;
+  const constraints = matched?.constraints ?? fallback.constraints;
+  const outputFormat = matched?.outputFormat ?? fallback.outputFormat;
+
+  const format = resolveOutputFormat(provider, formatOverride);
+  const includeRole = Boolean(matched && (isShort || needsConstraints || needsFormat) && !/\b(you are|act as|as a)\b/i.test(trimmed));
+
+  if (format === 'xml') {
+    const parts: string[] = [];
+    if (includeRole && role) parts.push(`<role>\n${role}\n</role>`);
+    parts.push(`<task>\n${trimmed}\n</task>`);
+    if (needsConstraints && constraints.length > 0) {
+      parts.push(`<constraints>\n${constraints.map((c) => `- ${c}`).join('\n')}\n</constraints>`);
     }
-    if (needsFormat && defaults.outputFormat) {
-      parts.push(`<output_format>\n${defaults.outputFormat}\n</output_format>`);
+    if (needsFormat && outputFormat) {
+      parts.push(`<output_format>\n${outputFormat}\n</output_format>`);
     }
-    return { enhanced: parts.join('\n\n'), warnings };
+    return { enhanced: parts.join('\n\n'), warnings, formatUsed: format };
   }
 
-  const parts = [`## Task\n${trimmed}`];
-  if (needsConstraints && defaults.constraints.length > 0) {
-    parts.push(`## Constraints\n${defaults.constraints.map((c) => `- ${c}`).join('\n')}`);
+  const parts: string[] = [];
+  if (includeRole && role) parts.push(`## Role\n${role}`);
+  parts.push(`## Task\n${trimmed}`);
+  if (needsConstraints && constraints.length > 0) {
+    parts.push(`## Constraints\n${constraints.map((c) => `- ${c}`).join('\n')}`);
   }
-  if (needsFormat && defaults.outputFormat) {
-    parts.push(`## Output format\n${defaults.outputFormat}`);
+  if (needsFormat && outputFormat) {
+    parts.push(`## Output format\n${outputFormat}`);
   }
-  return { enhanced: parts.join('\n\n'), warnings };
+  return { enhanced: parts.join('\n\n'), warnings, formatUsed: format };
 }

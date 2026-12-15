@@ -3,7 +3,17 @@ import { HOST_PATTERNS, HOST_TO_PROVIDER } from '../lib/constants';
 import { ADAPTERS, testWriteText } from '../lib/providers';
 import { readText, writeText } from '../lib/providers/dom';
 import { listPrompts } from '../lib/storage';
-import type { EnhanceResult, Msg, SavedPrompt, SaveResult } from '../lib/types';
+import {
+  VAULT_CATEGORIES,
+  type EnhanceResult,
+  type Msg,
+  type OutputFormatPref,
+  type PublicUIConfig,
+  type SavedPrompt,
+  type SaveResult,
+  type TriggerMode,
+  type UIConfigResult,
+} from '../lib/types';
 
 const CSS = `
 :host {
@@ -23,6 +33,9 @@ const CSS = `
   box-sizing: border-box;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
+.hidden {
+  display: none !important;
+}
 .trigger-pill {
   position: fixed;
   z-index: 2147483647;
@@ -39,7 +52,7 @@ const CSS = `
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  opacity: 0.82;
+  opacity: 0.78;
   transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 .trigger-pill:hover,
@@ -71,7 +84,7 @@ const CSS = `
 .panel {
   position: fixed;
   z-index: 2147483647;
-  width: min(460px, calc(100vw - 24px));
+  width: min(470px, calc(100vw - 24px));
   background: var(--pd-bg, #ffffff);
   color: var(--pd-text, #0f172a);
   border: 1px solid var(--pd-border, #e2e8f0);
@@ -89,12 +102,14 @@ const CSS = `
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 10px;
 }
 .title-wrap {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 .title {
   font-size: 13px;
@@ -108,6 +123,28 @@ const CSS = `
   border: 1px solid var(--pd-border, #e2e8f0);
   border-radius: 5px;
   padding: 1px 6px;
+}
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.hdr-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--pd-border, #e2e8f0);
+  background: var(--pd-surface, #f8fafc);
+  color: var(--pd-text, #0f172a);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.hdr-btn:hover {
+  background: var(--pd-secondary-hover, #e2e8f0);
 }
 .close-x {
   background: transparent;
@@ -127,9 +164,41 @@ const CSS = `
   background: var(--pd-secondary-bg, #f1f5f9);
   color: var(--pd-text, #0f172a);
 }
-.close-x:focus-visible {
+.close-x:focus-visible,
+.hdr-btn:focus-visible {
   outline: 2px solid var(--pd-accent, #6d5efc);
   outline-offset: 1px;
+}
+.settings-drawer {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--pd-surface, #f8fafc);
+  border: 1px solid var(--pd-border, #e2e8f0);
+}
+.settings-drawer label {
+  display: block;
+  margin: 6px 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pd-muted, #64748b);
+}
+.settings-drawer select {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: var(--pd-text, #0f172a);
+  font-size: 12px;
+}
+.settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
 }
 .field-label {
   display: block;
@@ -145,7 +214,7 @@ const CSS = `
   height: 36px;
   background: var(--pd-surface, #f8fafc);
   color: var(--pd-text, #0f172a);
-  border: 1px solid var(--pd-border, #e2e8f0);
+  border: 1px solid #cbd5e1;
   border-radius: 8px;
   padding: 0 12px;
   font-size: 12px;
@@ -156,14 +225,14 @@ const CSS = `
 }
 .enh-box {
   width: 100%;
-  height: 230px;
-  min-height: 170px;
-  max-height: 50vh;
+  height: 225px;
+  min-height: 165px;
+  max-height: 48vh;
   background: var(--pd-surface, #f8fafc);
   color: var(--pd-text, #0f172a);
-  border: 1px solid var(--pd-border, #e2e8f0);
-  border-radius: 10px;
-  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 10px 12px;
   font-size: 12.5px;
   line-height: 1.5;
   resize: vertical;
@@ -174,6 +243,39 @@ const CSS = `
   outline: 2px solid rgba(109, 94, 252, 0.25);
   border-color: var(--pd-accent, #6d5efc);
   background: var(--pd-bg, #ffffff);
+}
+.save-picker {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--pd-surface, #f8fafc);
+  border: 1px solid var(--pd-border, #e2e8f0);
+}
+.save-picker-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pd-muted, #64748b);
+  margin-bottom: 6px;
+}
+.cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cat-chip {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: var(--pd-text, #0f172a);
+  font-size: 11px;
+  cursor: pointer;
+}
+.cat-chip:hover {
+  background: var(--pd-accent-soft, #eef2ff);
+  border-color: var(--pd-accent, #6d5efc);
+  color: #4338ca;
 }
 .action-bar {
   display: flex;
@@ -238,9 +340,19 @@ const CSS = `
 .btn:disabled {
   background: #e2e8f0;
   border-color: #cbd5e1;
-  color: #64748b;
-  opacity: 0.65;
+  color: #94a3b8;
   cursor: not-allowed;
+}
+.spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #94a3b8;
+  border-top-color: #0f172a;
+  border-radius: 50%;
+  animation: pd-spin 0.7s linear infinite;
+}
+@keyframes pd-spin {
+  to { transform: rotate(360deg); }
 }
 .status {
   margin-top: 8px;
@@ -280,14 +392,11 @@ function createIcon(paths: string[]) {
   return svg;
 }
 
-function createDockIcon() {
-  const svg = createIcon([
-    'M4 7h16',
-    'M4 12h10',
-    'M4 17h7',
-    'M16 14l2 2 4-4',
+function createPencilIcon() {
+  return createIcon([
+    'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z',
+    'm15 5 4 4',
   ]);
-  return svg;
 }
 
 function createUndoIcon() {
@@ -337,14 +446,14 @@ function getBottomRightClusterPoint(
 ): { left: number; cy: number } | null {
   const compRect = composer.getBoundingClientRect();
   const inputRect = input.getBoundingClientRect();
-  const candidates = Array.from(composer.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((el) => {
-    if (!isElementVisible(el)) return false;
-    const r = el.getBoundingClientRect();
+  const candidates = Array.from(composer.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((node) => {
+    if (!isElementVisible(node)) return false;
+    const r = node.getBoundingClientRect();
     return r.width >= 16 && r.height >= 16 && r.width <= 220 && r.height <= 64;
   });
 
-  const rightHalf = candidates.filter((el) => {
-    const r = el.getBoundingClientRect();
+  const rightHalf = candidates.filter((node) => {
+    const r = node.getBoundingClientRect();
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
     return cx >= compRect.left + compRect.width * 0.45 && cy >= inputRect.top - 8 && cy >= compRect.top + compRect.height * 0.35;
@@ -362,13 +471,13 @@ function getBottomRightClusterPoint(
     const anchorRect = anchorBtn.getBoundingClientRect();
     const rowCy = anchorRect.top + anchorRect.height / 2;
     const sameRow = rightHalf
-      .filter((el) => Math.abs(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2 - rowCy) <= 20)
+      .filter((node) => Math.abs(node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2 - rowCy) <= 20)
       .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
 
     let leftmost = anchorRect.left;
     let prevLeft = anchorRect.left;
-    for (const el of sameRow) {
-      const r = el.getBoundingClientRect();
+    for (const node of sameRow) {
+      const r = node.getBoundingClientRect();
       if (r.right > prevLeft + 4) continue;
       const gap = prevLeft - r.right;
       if (gap <= 44 && r.left >= compRect.left + compRect.width * 0.35) {
@@ -408,7 +517,7 @@ export default defineContentScript({
     trigger.type = 'button';
     trigger.title = 'Enhance prompt with PromptDock (Alt+E)';
     trigger.setAttribute('aria-label', 'Enhance prompt with PromptDock (Alt+E)');
-    trigger.append(createDockIcon(), el('span', undefined, 'Enhance'));
+    trigger.append(createPencilIcon(), el('span', undefined, 'Enhance'));
 
     const panel = el('div', 'panel');
     panel.setAttribute('role', 'dialog');
@@ -420,11 +529,55 @@ export default defineContentScript({
     const shortcutHint = el('span', 'shortcut-hint', 'Alt+E');
     titleWrap.append(title, shortcutHint);
 
+    const headerActions = el('div', 'header-actions');
+    const workspaceBtn = el('button', 'hdr-btn', 'Open Workspace ↗');
+    workspaceBtn.type = 'button';
+    workspaceBtn.title = 'Open PromptDock Sidebar Workspace';
+
+    const settingsBtn = el('button', 'hdr-btn', '⚙');
+    settingsBtn.type = 'button';
+    settingsBtn.title = 'Quick Settings';
+    settingsBtn.setAttribute('aria-label', 'Quick Settings');
+
     const closeX = el('button', 'close-x', '×');
     closeX.type = 'button';
     closeX.title = 'Close (Esc)';
     closeX.setAttribute('aria-label', 'Close');
-    header.append(titleWrap, closeX);
+    headerActions.append(workspaceBtn, settingsBtn, closeX);
+    header.append(titleWrap, headerActions);
+
+    // Inline Settings Drawer (non-secret preferences only; API key stays in extension pages/background)
+    const settingsDrawer = el('div', 'settings-drawer hidden');
+    const modeLabel = el('label', undefined, 'Enhancement Mode');
+    const modeSelect = el('select') as HTMLSelectElement;
+    modeSelect.append(
+      new Option('Deterministic Fallback (Offline)', 'local'),
+      new Option('Cloud API (OpenRouter + Fallback)', 'llm'),
+    );
+
+    const fmtLabel = el('label', undefined, 'Default Output Format');
+    const fmtSelect = el('select') as HTMLSelectElement;
+    fmtSelect.append(
+      new Option('Auto-detect by site', 'auto'),
+      new Option('Force Markdown (##)', 'markdown'),
+      new Option('Force XML (<tags>)', 'xml'),
+    );
+
+    const trigLabel = el('label', undefined, 'Trigger Highlight');
+    const trigSelect = el('select') as HTMLSelectElement;
+    trigSelect.append(
+      new Option('When text >= 10 chars', 'min10'),
+      new Option('On input focus', 'focus'),
+      new Option('Always prominent', 'always'),
+    );
+
+    const settingsFooter = el('div', 'settings-footer');
+    const apiLinkBtn = el('button', 'btn subtle', 'API Key & History ↗');
+    apiLinkBtn.type = 'button';
+    const saveCfgBtn = el('button', 'btn primary', 'Apply');
+    saveCfgBtn.type = 'button';
+    settingsFooter.append(apiLinkBtn, saveCfgBtn);
+    settingsDrawer.append(modeLabel, modeSelect, fmtLabel, fmtSelect, trigLabel, trigSelect, settingsFooter);
 
     const origLabel = el('label', 'field-label', 'Original');
     const orig = el('input', 'orig-input');
@@ -435,6 +588,12 @@ export default defineContentScript({
     const enh = el('textarea', 'enh-box');
     enh.placeholder = 'Structured prompt will appear here…';
 
+    // Quick Save Category Picker
+    const savePicker = el('div', 'save-picker hidden');
+    savePicker.append(el('div', 'save-picker-title', 'Choose category to save into Vault:'));
+    const catChips = el('div', 'cat-chips');
+    savePicker.append(catChips);
+
     const status = el('div', 'status');
 
     const undoBtn = el('button', 'btn subtle');
@@ -444,7 +603,7 @@ export default defineContentScript({
 
     const saveBtn = el('button', 'btn subtle');
     saveBtn.type = 'button';
-    saveBtn.title = 'Save prompt to library';
+    saveBtn.title = 'Save prompt to Vault';
     saveBtn.append(createBookmarkIcon(), el('span', undefined, 'Save'));
 
     const enhanceBtn = el('button', 'btn secondary', 'Enhance');
@@ -462,7 +621,7 @@ export default defineContentScript({
     const actionBar = el('div', 'action-bar');
     actionBar.append(utilityGroup, primaryGroup);
 
-    panel.append(header, origLabel, orig, enhLabel, enh, actionBar, status);
+    panel.append(header, settingsDrawer, origLabel, orig, enhLabel, enh, savePicker, actionBar, status);
     root.append(style, panel, trigger);
     document.documentElement.appendChild(host);
 
@@ -474,6 +633,12 @@ export default defineContentScript({
     let trackedInput: HTMLElement | null = null;
     let trackedAnchor: HTMLElement | null = null;
     let rafPending = false;
+    let uiConfig: PublicUIConfig = {
+      mode: 'local',
+      hasApiKey: false,
+      outputFormat: 'auto',
+      triggerMode: 'min10',
+    };
 
     async function send<T>(msg: Msg): Promise<T> {
       return (await browser.runtime.sendMessage(msg)) as T;
@@ -484,12 +649,21 @@ export default defineContentScript({
       status.classList.toggle('error', isError);
     }
 
+    function renderEnhanceButtonContent() {
+      enhanceBtn.replaceChildren();
+      if (enhancing) {
+        enhanceBtn.append(el('span', 'spinner'), el('span', undefined, 'Enhancing…'));
+      } else {
+        enhanceBtn.textContent = 'Enhance';
+      }
+    }
+
     function syncButtons() {
       const hasEnhanced = enh.value.trim().length > 0;
       const hasOriginal = (originalText || orig.value).trim().length > 0;
       replaceBtn.disabled = enhancing || !hasEnhanced;
       enhanceBtn.disabled = enhancing || !hasOriginal;
-      enhanceBtn.textContent = enhancing ? 'Enhancing…' : 'Enhance';
+      renderEnhanceButtonContent();
       saveBtn.disabled = enhancing || !hasEnhanced;
       undoBtn.disabled = enhancing || !originalText.trim();
     }
@@ -497,7 +671,14 @@ export default defineContentScript({
     function updateTriggerReadiness() {
       const input = adapter.getInput();
       const len = input ? readText(input).trim().length : 0;
-      trigger.classList.toggle('ready', len >= 10);
+      const isFocused = Boolean(
+        input && (document.activeElement === input || input.contains(document.activeElement)),
+      );
+      let ready = len >= 10;
+      if (uiConfig.triggerMode === 'always') ready = true;
+      else if (uiConfig.triggerMode === 'focus') ready = isFocused || len >= 10;
+
+      trigger.classList.toggle('ready', ready);
       trigger.classList.toggle('open', isOpen);
     }
 
@@ -536,17 +717,17 @@ export default defineContentScript({
           trigger.style.bottom = 'auto';
 
           if (isOpen) {
-            const panelW = Math.min(460, vw - 24);
+            const panelW = Math.min(470, vw - 24);
             const panelLeft = Math.max(12, Math.min(vw - panelW - 12, rect.right - panelW));
             panel.style.left = `${Math.round(panelLeft)}px`;
             panel.style.right = 'auto';
             panel.style.top = 'auto';
             if (rect.top >= 340) {
               panel.style.bottom = `${Math.round(vh - rect.top + 10)}px`;
-              panel.style.maxHeight = `${Math.round(Math.min(540, rect.top - 22))}px`;
+              panel.style.maxHeight = `${Math.round(Math.min(560, rect.top - 22))}px`;
             } else {
               panel.style.bottom = '20px';
-              panel.style.maxHeight = `${Math.round(Math.min(540, vh - 40))}px`;
+              panel.style.maxHeight = `${Math.round(Math.min(560, vh - 40))}px`;
             }
           }
           updateTriggerReadiness();
@@ -554,7 +735,6 @@ export default defineContentScript({
         }
       }
 
-      // Fallback when host input isn't visible yet
       trigger.style.left = 'auto';
       trigger.style.top = 'auto';
       trigger.style.right = '20px';
@@ -585,6 +765,8 @@ export default defineContentScript({
       if (trackedInput) {
         trackedInput.removeEventListener('input', onInputActivity);
         trackedInput.removeEventListener('keyup', onInputActivity);
+        trackedInput.removeEventListener('focus', onInputActivity);
+        trackedInput.removeEventListener('blur', onInputActivity);
       }
       resizeObserver.disconnect();
       trackedInput = input;
@@ -592,6 +774,8 @@ export default defineContentScript({
       if (trackedInput) {
         trackedInput.addEventListener('input', onInputActivity);
         trackedInput.addEventListener('keyup', onInputActivity);
+        trackedInput.addEventListener('focus', onInputActivity);
+        trackedInput.addEventListener('blur', onInputActivity);
         resizeObserver.observe(trackedInput);
       }
       if (trackedAnchor && trackedAnchor !== trackedInput) {
@@ -603,8 +787,24 @@ export default defineContentScript({
       isOpen = open;
       panel.classList.toggle('open', open);
       trigger.classList.toggle('open', open);
+      if (!open) savePicker.classList.add('hidden');
       syncButtons();
       schedulePosition();
+    }
+
+    async function refreshUIConfig() {
+      try {
+        const res = await send<UIConfigResult>({ type: 'GET_UI_CONFIG' });
+        if (res.ok) {
+          uiConfig = res.config;
+          modeSelect.value = uiConfig.mode;
+          fmtSelect.value = uiConfig.outputFormat;
+          trigSelect.value = uiConfig.triggerMode;
+          updateTriggerReadiness();
+        }
+      } catch {
+        // Ignore if extension context reloads
+      }
     }
 
     async function runEnhance(text: string) {
@@ -634,9 +834,9 @@ export default defineContentScript({
           const shortWarn = r.warnings.find((w) => w.includes('Very short'));
           const fallbackWarn = r.warnings.find((w) => w.includes('LLM failed'));
           const notes = [fallbackWarn, shortWarn].filter(Boolean);
-          setStatus(notes.length ? `Enhanced locally · ${notes.join(' ')}` : 'Enhanced locally.');
+          setStatus(notes.length ? `Enhanced via fallback · ${notes.join(' ')}` : 'Enhanced via deterministic fallback.');
         } else {
-          setStatus('Enhanced via LLM.' + (r.warnings.length ? ` · ${r.warnings[0]}` : ''));
+          setStatus('Enhanced via OpenRouter API.');
         }
       } catch (err) {
         setStatus(`Error: ${(err as Error).message}`, true);
@@ -651,6 +851,7 @@ export default defineContentScript({
         setOpen(false);
         return;
       }
+      void refreshUIConfig();
       setOpen(true);
 
       const input = adapter.getInput();
@@ -681,7 +882,72 @@ export default defineContentScript({
       }
     }
 
+    // Build category quick-save chips
+    catChips.replaceChildren(
+      ...VAULT_CATEGORIES.map((cat) => {
+        const chip = el('button', 'cat-chip', cat) as HTMLButtonElement;
+        chip.type = 'button';
+        chip.onclick = async () => {
+          savePicker.classList.add('hidden');
+          const r = await send<SaveResult>({
+            type: 'SAVE_PROMPT',
+            provider,
+            original: originalText || orig.value,
+            enhanced: enh.value,
+            folder: cat,
+          });
+          setStatus(r.ok ? `Saved to Vault (${cat}).` : `Save failed: ${r.error}`, !r.ok);
+        };
+        return chip;
+      }),
+    );
+
     trigger.addEventListener('click', togglePanel);
+
+    workspaceBtn.addEventListener('click', () => {
+      void send({
+        type: 'OPEN_WORKSPACE',
+        draft: originalText || orig.value || enh.value,
+        provider,
+        tab: 'playground',
+      });
+    });
+
+    settingsBtn.addEventListener('click', () => {
+      settingsDrawer.classList.toggle('hidden');
+      if (!settingsDrawer.classList.contains('hidden')) {
+        void refreshUIConfig();
+      }
+    });
+
+    apiLinkBtn.addEventListener('click', () => {
+      void send({
+        type: 'OPEN_WORKSPACE',
+        draft: originalText || orig.value,
+        provider,
+        tab: 'playground',
+      });
+    });
+
+    saveCfgBtn.addEventListener('click', async () => {
+      const nextMode = modeSelect.value as 'local' | 'llm';
+      const res = await send<UIConfigResult>({
+        type: 'UPDATE_UI_CONFIG',
+        mode: nextMode,
+        outputFormat: fmtSelect.value as OutputFormatPref,
+        triggerMode: trigSelect.value as TriggerMode,
+      });
+      if (res.ok) {
+        uiConfig = res.config;
+        updateTriggerReadiness();
+        settingsDrawer.classList.add('hidden');
+        if (nextMode === 'llm' && !res.config.hasApiKey) {
+          setStatus('Cloud API selected, no API key set yet (using fallback until key is added in Workspace).');
+        } else {
+          setStatus('Settings updated.');
+        }
+      }
+    });
 
     enhanceBtn.addEventListener('click', () => {
       originalText = orig.value;
@@ -712,6 +978,7 @@ export default defineContentScript({
           provider,
           original: originalText || orig.value,
           enhanced: enh.value,
+          folder: 'Uncategorized',
         });
         if (r.ok) setStatus('Replaced in chat and saved.');
       } else {
@@ -730,14 +997,8 @@ export default defineContentScript({
       }
     });
 
-    saveBtn.addEventListener('click', async () => {
-      const r = await send<SaveResult>({
-        type: 'SAVE_PROMPT',
-        provider,
-        original: originalText || orig.value,
-        enhanced: enh.value,
-      });
-      setStatus(r.ok ? 'Saved to library.' : `Save failed: ${r.error}`, !r.ok);
+    saveBtn.addEventListener('click', () => {
+      savePicker.classList.toggle('hidden');
     });
 
     closeX.addEventListener('click', () => setOpen(false));
@@ -768,6 +1029,7 @@ export default defineContentScript({
 
     syncButtons();
     schedulePosition();
+    void refreshUIConfig();
 
     void listPrompts()
       .then((saved) => {

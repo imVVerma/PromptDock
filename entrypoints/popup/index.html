@@ -4,55 +4,183 @@
     <meta charset="utf-8" />
     <title>PromptDock</title>
     <style>
-      body{width:420px;margin:0;padding:12px;font:13px system-ui,sans-serif;background:#1b1b20;color:#eee}
-      input,select{background:#111116;color:#eee;border:1px solid #3a3a44;border-radius:6px;padding:6px;width:100%}
-      .chips{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}
-      .chip{padding:3px 8px;border:1px solid #3a3a44;border-radius:999px;cursor:pointer;font-size:11px}
-      .chip.on{background:#6d5efc;border-color:#6d5efc}
-      .card{border:1px solid #3a3a44;border-radius:8px;padding:8px;margin:8px 0}
-      .meta{opacity:.6;font-size:11px;margin-bottom:4px}
-      pre{white-space:pre-wrap;margin:4px 0;max-height:110px;overflow:auto;font:12px ui-monospace,monospace}
-      button{background:#2c2c36;color:#eee;border:1px solid #3a3a44;border-radius:6px;padding:4px 8px;cursor:pointer;margin-right:4px}
-      .folder-chip{padding:2px 6px;border:1px solid #5a5a5a;border-radius:6px;cursor:pointer;margin:2px;background:#252526;font-size:10px}
-      .folder-chip.on{border-color:#6d5efc;background:#3a3a40}
-      .tag-chip{padding:2px 6px;border:1px solid #5a5a5a;border-radius:6px;cursor:pointer;margin:2px 2px 2px 0;background:#252526;font-size:10px}
-      .tag-chip.on{border-color:#6d5efc;background:#3a3a40}
-      .export-import{margin:8px 0;padding:8px;background:#252526;border:1px solid #3a3a44;border-radius:6px;font-size:11px}
-      .export-import textarea{width:100%;height:80px;background:#111116;color:#eee;border:none;padding:6px;font-family:inherit;font-size:11px;resize:vertical}
-      .mini-search{bottom:0;position:relative}
-      .meta{font-size:11px;opacity:.6}
-      .usage{opacity:.5;font-size:10px;margin-left:4px}
-      details{margin-top:12px}
-      label{display:block;margin:6px 0 2px;opacity:.7;font-size:11px}
+      :root {
+        --bg: #ffffff;
+        --surface: #f8fafc;
+        --border: #e2e8f0;
+        --text: #0f172a;
+        --muted: #64748b;
+        --accent: #6d5efc;
+        --accent-soft: #eef2ff;
+      }
+      * { box-sizing: border-box; }
+      body {
+        width: 420px;
+        margin: 0;
+        padding: 12px;
+        font: 13px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+      .title { font-weight: 700; font-size: 14px; }
+      input, select, textarea {
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        padding: 6px 8px;
+        width: 100%;
+        font-size: 12px;
+      }
+      .chips { display: flex; gap: 5px; margin: 8px 0; flex-wrap: wrap; }
+      .chip {
+        padding: 3px 9px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--muted);
+        border-radius: 999px;
+        cursor: pointer;
+        font-size: 11px;
+      }
+      .chip.on {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+        color: #4338ca;
+        font-weight: 600;
+      }
+      .card {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin: 8px 0;
+        background: var(--bg);
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 11px;
+        margin-bottom: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      pre {
+        white-space: pre-wrap;
+        word-break: break-word;
+        margin: 4px 0 6px;
+        max-height: 110px;
+        overflow: auto;
+        font: 11.5px ui-monospace, monospace;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 8px;
+      }
+      button {
+        background: #f1f5f9;
+        color: var(--text);
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 4px 9px;
+        font-size: 11.5px;
+        cursor: pointer;
+        margin-right: 4px;
+      }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+        font-weight: 600;
+      }
+      .export-import {
+        margin: 10px 0;
+        padding: 8px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-size: 11px;
+      }
+      .export-import textarea {
+        height: 70px;
+        margin-top: 6px;
+        font-family: ui-monospace, monospace;
+        font-size: 11px;
+        resize: vertical;
+      }
+      details {
+        margin-top: 10px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 10px;
+        background: var(--surface);
+      }
+      summary { cursor: pointer; font-weight: 600; font-size: 12px; }
+      label { display: block; margin: 7px 0 2px; color: var(--muted); font-size: 11px; font-weight: 600; }
+      .status { font-size: 11px; color: var(--muted); margin-left: 4px; }
     </style>
   </head>
   <body>
+    <div class="header">
+      <span class="title">PromptDock Vault</span>
+      <button id="openWorkspace" class="primary" type="button">Open Workspace ↗</button>
+    </div>
+
     <input id="q" placeholder="Search saved prompts…" />
     <div class="chips" id="chips"></div>
+    <select id="folderSelect" aria-label="Filter by category"><option value="">All categories</option></select>
     <div id="list"></div>
-    <div class="export-import">
-      <div>
-        <button id="exportJson">Export as JSON</button>
-        <button id="importJson">Import JSON</button>
-      </div>
-      <div style="margin-top:8px">
-        <button id="exportMd">Export as Markdown</button>
-        <button id="importMd">Import Markdown</button>
-      </div>
-      <textarea id="exportText" readonly></textarea>
-    </div>
+
     <details>
       <summary>Settings</summary>
-      <label>Mode</label>
-      <select id="mode"><option value="local">Local (no network)</option><option value="llm">LLM (your API key)</option></select>
-      <label>OpenRouter API key (stored locally, used only by the background script)</label>
+      <label for="mode">Enhancement Mode</label>
+      <select id="mode">
+        <option value="local">Deterministic Fallback (Offline)</option>
+        <option value="llm">Cloud API (OpenRouter + Fallback)</option>
+      </select>
+      <label for="key">OpenRouter API key (stored locally)</label>
       <input id="key" type="password" autocomplete="off" />
-      <label>Model</label>
+      <label for="model">Model</label>
       <input id="model" />
-      <p><button id="saveSettings">Save settings</button> <span id="saved"></span></p>
-      <label>Folder</label>
-      <select id="folderSelect"><option value="">All folders</option></select>
+      <label for="outputFormat">Default Output Format</label>
+      <select id="outputFormat">
+        <option value="auto">Auto-detect by site</option>
+        <option value="markdown">Force Markdown (##)</option>
+        <option value="xml">Force XML (&lt;tags&gt;)</option>
+      </select>
+      <label for="triggerMode">Trigger Behavior</label>
+      <select id="triggerMode">
+        <option value="min10">Highlight at &gt;= 10 chars</option>
+        <option value="focus">Highlight on focus</option>
+        <option value="always">Always prominent</option>
+      </select>
+      <label for="historyRetention">History Retention</label>
+      <select id="historyRetention">
+        <option value="50">50 items</option>
+        <option value="200">200 items</option>
+        <option value="0">Unlimited</option>
+      </select>
+      <p style="margin-bottom: 0">
+        <button id="saveSettings" class="primary" type="button">Save settings</button>
+        <span id="saved" class="status"></span>
+      </p>
     </details>
+
+    <div class="export-import">
+      <div>
+        <button id="exportJson" type="button">Export JSON</button>
+        <button id="importJson" type="button">Import JSON</button>
+        <button id="exportMd" type="button">Export MD</button>
+      </div>
+      <textarea id="exportText" placeholder="Exported text appears here, or paste JSON here to import…"></textarea>
+      <div id="backupStatus" class="status"></div>
+    </div>
+
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

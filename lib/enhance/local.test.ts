@@ -7,18 +7,24 @@ describe('enhanceLocal', () => {
     const { enhanced } = enhanceLocal('gemini', prompt);
 
     expect(enhanced).toContain(`## Task\n${prompt}`);
+    expect(enhanced).toContain('## Role');
     expect(enhanced).not.toMatch(/-\s*$/m);
     expect(enhanced).toContain('## Constraints');
     expect(enhanced).toContain('## Output format');
   });
 
-  it('uses XML tags for Claude', () => {
+  it('uses XML tags for Claude and respects format overrides', () => {
     const prompt = 'planning to make a website for a school club';
-    const { enhanced } = enhanceLocal('claude', prompt);
+    const claudeRes = enhanceLocal('claude', prompt);
+    expect(claudeRes.enhanced).toContain(`<task>\n${prompt}\n</task>`);
+    expect(claudeRes.enhanced).toContain('<constraints>');
+    expect(claudeRes.enhanced).toContain('<output_format>');
 
-    expect(enhanced).toContain(`<task>\n${prompt}\n</task>`);
-    expect(enhanced).toContain('<constraints>');
-    expect(enhanced).toContain('<output_format>');
+    const forcedXml = enhanceLocal('gemini', prompt, 'xml');
+    expect(forcedXml.enhanced).toContain('<task>');
+
+    const forcedMd = enhanceLocal('claude', prompt, 'markdown');
+    expect(forcedMd.enhanced).toContain('## Task');
   });
 
   it('omits constraints and output_format sections when already specified', () => {
