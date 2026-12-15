@@ -6,35 +6,316 @@ import { listPrompts } from '../lib/storage';
 import type { EnhanceResult, Msg, SavedPrompt, SaveResult } from '../lib/types';
 
 const CSS = `
-:host{all:initial}
-*{box-sizing:border-box;font-family:system-ui,sans-serif}
-:root{--accent:#6d5efc;--bg:#1e1e24;--card:#252526;--text:#eee;--muted:#666;--accent-hover:#5a4ad8}
-.fab{position:fixed;right:20px;bottom:80px;z-index:2147483647;width:48px;height:48px;border-radius:12px;background:var(--bg);border:1px solid var(--muted);color:#fff;font-size:20px;cursor:pointer;box-shadow:0 4px 12px #0004;transition:all .2s ease;display:flex;align-items:center;justify-content:center}
-.fab:hover{background:var(--accent-hover);border-color:var(--accent)}
-.fab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.fab[collapsed]{width:40px;height:40px}
-.panel{position:fixed;right:20px;bottom:144px;z-index:2147483647;width:min(440px,88vw);background:var(--card);color:var(--text);border:1px solid var(--muted);border-radius:16px;padding:16px;box-shadow:0 8px 32px #0006;display:none;font-size:13px;min-width:300px}
-.panel.open{display:block}
-.header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-.title{font-size:12px;font-weight:600;opacity:.9}
-.close-x{background:none;border:none;color:var(--text);cursor:pointer;font-size:18px;line-height:1;opacity:.6;padding:0 4px}
-.close-x:hover{opacity:1}
-label{display:block;margin:6px 0 2px;font-size:11px;opacity:.7}
-textarea{width:100%;height:100px;background:var(--bg);color:var(--text);border:1px solid var(--muted);border-radius:8px;padding:8px;font-size:12px;resize:vertical;font-family:inherit;margin:4px 0}
-.button-row{display:flex;gap:6px;margin-top:10px;align-items:center;flex-wrap:wrap}
-button.btn{border:none;border-radius:6px;padding:6px 12px;font-size:11px;cursor:pointer;background:var(--bg);color:var(--text);border:1px solid var(--muted);transition:background .2s}
-button.btn:hover{border-color:var(--accent)}
-button.btn.primary{background:var(--accent);border-color:var(--accent);color:white}
-button.btn.primary:hover{background:var(--accent-hover)}
-button.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.status{margin-top:8px;font-size:11px;opacity:.85;white-space:pre-wrap}
+:host {
+  all: initial;
+  --pd-bg: #ffffff;
+  --pd-surface: #f8fafc;
+  --pd-border: #e2e8f0;
+  --pd-text: #0f172a;
+  --pd-muted: #64748b;
+  --pd-accent: #6d5efc;
+  --pd-accent-hover: #5a4ad8;
+  --pd-accent-soft: #eef2ff;
+  --pd-secondary-bg: #f1f5f9;
+  --pd-secondary-hover: #e2e8f0;
+}
+* {
+  box-sizing: border-box;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.trigger-pill {
+  position: fixed;
+  z-index: 2147483647;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--pd-bg, #ffffff);
+  color: var(--pd-text, #0f172a);
+  border: 1px solid var(--pd-border, #e2e8f0);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.trigger-pill:hover,
+.trigger-pill:focus-visible {
+  opacity: 1;
+  border-color: var(--pd-accent, #6d5efc);
+  box-shadow: 0 4px 12px rgba(109, 94, 252, 0.16);
+  outline: none;
+}
+.trigger-pill.ready {
+  opacity: 1;
+  background: var(--pd-accent-soft, #eef2ff);
+  border-color: rgba(109, 94, 252, 0.45);
+  color: #3730a3;
+}
+.trigger-pill.open {
+  opacity: 1;
+  background: var(--pd-accent, #6d5efc);
+  border-color: var(--pd-accent, #6d5efc);
+  color: #ffffff;
+}
+.trigger-pill svg,
+.btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.panel {
+  position: fixed;
+  z-index: 2147483647;
+  width: min(460px, calc(100vw - 24px));
+  background: var(--pd-bg, #ffffff);
+  color: var(--pd-text, #0f172a);
+  border: 1px solid var(--pd-border, #e2e8f0);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);
+  display: none;
+  font-size: 13px;
+  overflow-y: auto;
+}
+.panel.open {
+  display: block;
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pd-text, #0f172a);
+}
+.shortcut-hint {
+  font-size: 11px;
+  color: var(--pd-muted, #64748b);
+  background: var(--pd-surface, #f8fafc);
+  border: 1px solid var(--pd-border, #e2e8f0);
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+.close-x {
+  background: transparent;
+  border: none;
+  color: var(--pd-muted, #64748b);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.close-x:hover {
+  background: var(--pd-secondary-bg, #f1f5f9);
+  color: var(--pd-text, #0f172a);
+}
+.close-x:focus-visible {
+  outline: 2px solid var(--pd-accent, #6d5efc);
+  outline-offset: 1px;
+}
+.field-label {
+  display: block;
+  margin: 8px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pd-muted, #64748b);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.orig-input {
+  width: 100%;
+  height: 36px;
+  background: var(--pd-surface, #f8fafc);
+  color: var(--pd-text, #0f172a);
+  border: 1px solid var(--pd-border, #e2e8f0);
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-family: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.enh-box {
+  width: 100%;
+  height: 230px;
+  min-height: 170px;
+  max-height: 50vh;
+  background: var(--pd-surface, #f8fafc);
+  color: var(--pd-text, #0f172a);
+  border: 1px solid var(--pd-border, #e2e8f0);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+  font-family: inherit;
+}
+.orig-input:focus,
+.enh-box:focus {
+  outline: 2px solid rgba(109, 94, 252, 0.25);
+  border-color: var(--pd-accent, #6d5efc);
+  background: var(--pd-bg, #ffffff);
+}
+.action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+.utility-group,
+.primary-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--pd-border, #e2e8f0);
+  background: var(--pd-bg, #ffffff);
+  color: var(--pd-text, #0f172a);
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.btn:focus-visible {
+  outline: 2px solid var(--pd-accent, #6d5efc);
+  outline-offset: 1px;
+}
+.btn.subtle {
+  padding: 0 9px;
+  color: var(--pd-muted, #64748b);
+  background: var(--pd-bg, #ffffff);
+}
+.btn.subtle:hover:not(:disabled) {
+  background: var(--pd-secondary-bg, #f1f5f9);
+  color: var(--pd-text, #0f172a);
+}
+.btn.secondary {
+  background: var(--pd-secondary-bg, #f1f5f9);
+  border-color: #cbd5e1;
+  color: var(--pd-text, #0f172a);
+}
+.btn.secondary:hover:not(:disabled) {
+  background: var(--pd-secondary-hover, #e2e8f0);
+}
+.btn.primary {
+  background: var(--pd-accent, #6d5efc);
+  border-color: var(--pd-accent, #6d5efc);
+  color: #ffffff;
+  font-weight: 600;
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--pd-accent-hover, #5a4ad8);
+  border-color: var(--pd-accent-hover, #5a4ad8);
+}
+.btn:disabled {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #64748b;
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.status {
+  margin-top: 8px;
+  min-height: 16px;
+  font-size: 11px;
+  color: var(--pd-muted, #64748b);
+  white-space: pre-wrap;
+}
+.status.error {
+  color: #dc2626;
+}
 `;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
   return e;
+}
+
+function createIcon(paths: string[]) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
+function createWandIcon() {
+  return createIcon([
+    'M15 4V2',
+    'M15 16v-2',
+    'M8 9h2',
+    'M20 9h2',
+    'M17.8 11.8 19 13',
+    'M15 9h.01',
+    'M17.8 6.2 19 5',
+    'M3 21l9-9',
+    'M12.2 6.2 11 5',
+  ]);
+}
+
+function createUndoIcon() {
+  return createIcon(['M9 14 4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11']);
+}
+
+function createBookmarkIcon() {
+  return createIcon(['M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z']);
+}
+
+function getComposerAnchor(input: HTMLElement): HTMLElement {
+  const inputRect = input.getBoundingClientRect();
+  let current: HTMLElement = input;
+  for (let i = 0; i < 3; i++) {
+    const parent = current.parentElement;
+    if (!parent || parent === document.body || parent === document.documentElement) break;
+    const r = parent.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) break;
+    if (r.width <= inputRect.width + 220 && r.height <= inputRect.height + 100 && r.height <= 340) {
+      current = parent;
+    } else {
+      break;
+    }
+  }
+  return current;
 }
 
 export default defineContentScript({
@@ -50,84 +331,236 @@ export default defineContentScript({
     const style = el('style');
     style.textContent = CSS;
 
-    const fab = el('button', 'fab', '✨');
-    fab.type = 'button';
-    fab.title = 'PromptDock: enhance prompt';
-    fab.setAttribute('aria-label', 'Enhance prompt');
-    fab.setAttribute('collapsed', '');
+    const trigger = el('button', 'trigger-pill');
+    trigger.type = 'button';
+    trigger.title = 'Enhance prompt (Alt+E)';
+    trigger.setAttribute('aria-label', 'Enhance prompt (Alt+E)');
+    trigger.append(createWandIcon(), el('span', undefined, 'Enhance'));
 
     const panel = el('div', 'panel');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', `PromptDock · ${adapter.label}`);
+
     const header = el('div', 'header');
+    const titleWrap = el('div', 'title-wrap');
     const title = el('span', 'title', `PromptDock · ${adapter.label}`);
+    const shortcutHint = el('span', 'shortcut-hint', 'Alt+E');
+    titleWrap.append(title, shortcutHint);
+
     const closeX = el('button', 'close-x', '×');
     closeX.type = 'button';
+    closeX.title = 'Close (Esc)';
     closeX.setAttribute('aria-label', 'Close');
-    header.append(title, closeX);
+    header.append(titleWrap, closeX);
 
-    const origLabel = el('label', undefined, 'Original');
-    const orig = el('textarea');
-    const enhLabel = el('label', undefined, 'Enhanced (editable)');
-    const enh = el('textarea');
+    const origLabel = el('label', 'field-label', 'Original');
+    const orig = el('input', 'orig-input');
+    orig.type = 'text';
+    orig.placeholder = 'Original prompt from chat box…';
+
+    const enhLabel = el('label', 'field-label', 'Enhanced (editable)');
+    const enh = el('textarea', 'enh-box');
+    enh.placeholder = 'Structured prompt will appear here…';
+
     const status = el('div', 'status');
 
-    const enhanceBtn = el('button', 'btn', 'Enhance');
+    const undoBtn = el('button', 'btn subtle');
+    undoBtn.type = 'button';
+    undoBtn.title = 'Restore original in chat box';
+    undoBtn.append(createUndoIcon(), el('span', undefined, 'Undo'));
+
+    const saveBtn = el('button', 'btn subtle');
+    saveBtn.type = 'button';
+    saveBtn.title = 'Save prompt to library';
+    saveBtn.append(createBookmarkIcon(), el('span', undefined, 'Save'));
+
+    const enhanceBtn = el('button', 'btn secondary', 'Enhance');
+    enhanceBtn.type = 'button';
+
     const replaceBtn = el('button', 'btn primary', 'Replace in chat');
-    const undoBtn = el('button', 'btn', 'Undo');
-    const saveBtn = el('button', 'btn', 'Save');
-    const closeBtn = el('button', 'btn', 'Close');
-    for (const b of [enhanceBtn, replaceBtn, undoBtn, saveBtn, closeBtn]) {
-      b.type = 'button';
-    }
+    replaceBtn.type = 'button';
 
-    const buttonRow = el('div', 'button-row');
-    buttonRow.append(enhanceBtn, replaceBtn, undoBtn, saveBtn, closeBtn);
+    const utilityGroup = el('div', 'utility-group');
+    utilityGroup.append(undoBtn, saveBtn);
 
-    panel.append(header, origLabel, orig, enhLabel, enh, buttonRow, status);
-    root.append(style, panel, fab);
+    const primaryGroup = el('div', 'primary-group');
+    primaryGroup.append(enhanceBtn, replaceBtn);
+
+    const actionBar = el('div', 'action-bar');
+    actionBar.append(utilityGroup, primaryGroup);
+
+    panel.append(header, origLabel, orig, enhLabel, enh, actionBar, status);
+    root.append(style, panel, trigger);
     document.documentElement.appendChild(host);
 
-    // --- behaviour ---
-    let collapsed = true;
+    // --- state & helpers ---
+    let isOpen = false;
     let originalText = '';
     let enhancing = false;
     let savedPrompts: SavedPrompt[] = [];
+    let trackedInput: HTMLElement | null = null;
+    let trackedAnchor: HTMLElement | null = null;
+    let rafPending = false;
 
     async function send<T>(msg: Msg): Promise<T> {
       return (await browser.runtime.sendMessage(msg)) as T;
     }
 
+    function setStatus(msg: string, isError = false) {
+      status.textContent = msg;
+      status.classList.toggle('error', isError);
+    }
+
+    function syncButtons() {
+      const hasEnhanced = enh.value.trim().length > 0;
+      const hasOriginal = (originalText || orig.value).trim().length > 0;
+      replaceBtn.disabled = enhancing || !hasEnhanced;
+      enhanceBtn.disabled = enhancing || !hasOriginal;
+      enhanceBtn.textContent = enhancing ? 'Enhancing…' : 'Enhance';
+      saveBtn.disabled = enhancing || !hasEnhanced;
+      undoBtn.disabled = enhancing || !originalText.trim();
+    }
+
+    function updateTriggerReadiness() {
+      const input = adapter.getInput();
+      const len = input ? readText(input).trim().length : 0;
+      trigger.classList.toggle('ready', len >= 10);
+      trigger.classList.toggle('open', isOpen);
+    }
+
+    function positionOverlay() {
+      rafPending = false;
+      const input = adapter.getInput();
+      if (input !== trackedInput) {
+        rebindObservers(input);
+      }
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const pillRect = trigger.getBoundingClientRect();
+      const pillW = pillRect.width || 92;
+      const pillH = pillRect.height || 30;
+
+      if (input && trackedAnchor) {
+        const rect = trackedAnchor.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const pillLeft = Math.max(12, Math.min(vw - pillW - 12, rect.right - pillW));
+          const pillTop = Math.max(8, Math.min(vh - pillH - 8, rect.top - pillH - 6));
+          trigger.style.left = `${Math.round(pillLeft)}px`;
+          trigger.style.top = `${Math.round(pillTop)}px`;
+          trigger.style.right = 'auto';
+          trigger.style.bottom = 'auto';
+
+          if (isOpen) {
+            const panelW = Math.min(460, vw - 24);
+            const panelLeft = Math.max(12, Math.min(vw - panelW - 12, rect.right - panelW));
+            panel.style.left = `${Math.round(panelLeft)}px`;
+            panel.style.right = 'auto';
+            panel.style.top = 'auto';
+            if (rect.top >= 340) {
+              panel.style.bottom = `${Math.round(vh - rect.top + 10)}px`;
+              panel.style.maxHeight = `${Math.round(Math.min(540, rect.top - 22))}px`;
+            } else {
+              panel.style.bottom = '20px';
+              panel.style.maxHeight = `${Math.round(Math.min(540, vh - 40))}px`;
+            }
+          }
+          updateTriggerReadiness();
+          return;
+        }
+      }
+
+      // Fallback when host input isn't visible yet
+      trigger.style.left = 'auto';
+      trigger.style.top = 'auto';
+      trigger.style.right = '20px';
+      trigger.style.bottom = '20px';
+      if (isOpen) {
+        panel.style.left = 'auto';
+        panel.style.top = 'auto';
+        panel.style.right = '20px';
+        panel.style.bottom = '60px';
+        panel.style.maxHeight = 'calc(100vh - 80px)';
+      }
+      updateTriggerReadiness();
+    }
+
+    function schedulePosition() {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(positionOverlay);
+    }
+
+    const resizeObserver = new ResizeObserver(() => schedulePosition());
+    const onInputActivity = () => updateTriggerReadiness();
+
+    function rebindObservers(input: HTMLElement | null) {
+      if (trackedInput) {
+        trackedInput.removeEventListener('input', onInputActivity);
+        trackedInput.removeEventListener('keyup', onInputActivity);
+      }
+      resizeObserver.disconnect();
+      trackedInput = input;
+      trackedAnchor = input ? getComposerAnchor(input) : null;
+      if (trackedInput) {
+        trackedInput.addEventListener('input', onInputActivity);
+        trackedInput.addEventListener('keyup', onInputActivity);
+        resizeObserver.observe(trackedInput);
+      }
+      if (trackedAnchor && trackedAnchor !== trackedInput) {
+        resizeObserver.observe(trackedAnchor);
+      }
+    }
+
     function setOpen(open: boolean) {
-      collapsed = !open;
-      fab.toggleAttribute('collapsed', collapsed);
+      isOpen = open;
       panel.classList.toggle('open', open);
+      trigger.classList.toggle('open', open);
+      syncButtons();
+      schedulePosition();
     }
 
     async function runEnhance(text: string) {
       if (enhancing) return;
       if (!text.trim()) {
-        status.textContent = 'Type a prompt first.';
+        setStatus('Type a prompt first.', true);
+        syncButtons();
         return;
       }
       enhancing = true;
-      status.textContent = 'Enhancing…';
+      setStatus('Enhancing…');
+      syncButtons();
+
       try {
         const r = await send<EnhanceResult>({ type: 'ENHANCE', provider, text });
         if (!r.ok) {
-          status.textContent = `Error: ${r.error}`;
+          setStatus(`Error: ${r.error}`, true);
           return;
         }
         originalText = text;
+        orig.value = text;
         enh.value = r.enhanced;
-        status.textContent = `Via ${r.via}.` + (r.warnings.length ? '\n• ' + r.warnings.join('\n• ') : '');
+        enh.scrollTop = 0;
+        enh.setSelectionRange(0, 0);
+
+        if (r.via === 'local') {
+          const shortWarn = r.warnings.find((w) => w.includes('Very short'));
+          const fallbackWarn = r.warnings.find((w) => w.includes('LLM failed'));
+          const notes = [fallbackWarn, shortWarn].filter(Boolean);
+          setStatus(notes.length ? `Enhanced locally · ${notes.join(' ')}` : 'Enhanced locally.');
+        } else {
+          setStatus('Enhanced via LLM.' + (r.warnings.length ? ` · ${r.warnings[0]}` : ''));
+        }
       } catch (err) {
-        status.textContent = `Error: ${(err as Error).message}`;
+        setStatus(`Error: ${(err as Error).message}`, true);
       } finally {
         enhancing = false;
+        syncButtons();
       }
     }
 
-    fab.addEventListener('click', () => {
-      if (!collapsed) {
+    function togglePanel() {
+      if (isOpen) {
         setOpen(false);
         return;
       }
@@ -135,11 +568,12 @@ export default defineContentScript({
 
       const input = adapter.getInput();
       if (!input) {
-        status.textContent = `Couldn't find the ${adapter.label} input box (selector drift?).`;
+        setStatus(`Couldn't find the ${adapter.label} input box. Paste or type below.`, true);
         if (!orig.value && savedPrompts.length > 0) {
           originalText = savedPrompts[0].original;
           orig.value = originalText;
         }
+        syncButtons();
         orig.focus();
         return;
       }
@@ -154,10 +588,13 @@ export default defineContentScript({
           originalText = savedPrompts[0].original;
           orig.value = originalText;
         }
-        status.textContent = 'Type a prompt first, then click Enhance.';
+        setStatus('Type a prompt in the chat box (or above), then click Enhance.');
+        syncButtons();
         orig.focus();
       }
-    });
+    }
+
+    trigger.addEventListener('click', togglePanel);
 
     enhanceBtn.addEventListener('click', () => {
       originalText = orig.value;
@@ -166,26 +603,32 @@ export default defineContentScript({
 
     orig.addEventListener('input', () => {
       originalText = orig.value;
+      syncButtons();
+    });
+
+    enh.addEventListener('input', () => {
+      syncButtons();
     });
 
     replaceBtn.addEventListener('click', async () => {
       const input = adapter.getInput();
       if (!input) {
-        status.textContent = 'Input box not found.';
+        setStatus('Input box not found.', true);
         return;
       }
       const { success } = testWriteText(provider, enh.value);
       if (success) {
-        status.textContent = 'Replaced.';
+        setStatus('Replaced in chat.');
+        updateTriggerReadiness();
         const r = await send<SaveResult>({
           type: 'SAVE_PROMPT',
           provider,
           original: originalText || orig.value,
           enhanced: enh.value,
         });
-        if (r.ok) status.textContent = 'Replaced and saved.';
+        if (r.ok) setStatus('Replaced in chat and saved.');
       } else {
-        status.textContent = 'Could not write into the editor (needs adapter fix).';
+        setStatus('Could not write into the editor (needs adapter fix).', true);
       }
     });
 
@@ -193,9 +636,10 @@ export default defineContentScript({
       const input = adapter.getInput();
       if (input && originalText) {
         writeText(input, originalText);
-        status.textContent = 'Restored original.';
+        setStatus('Restored original in chat.');
+        updateTriggerReadiness();
       } else {
-        status.textContent = 'Nothing to restore.';
+        setStatus('Nothing to restore.', true);
       }
     });
 
@@ -206,17 +650,37 @@ export default defineContentScript({
         original: originalText || orig.value,
         enhanced: enh.value,
       });
-      status.textContent = r.ok ? 'Saved to library.' : `Save failed: ${r.error}`;
+      setStatus(r.ok ? 'Saved to library.' : `Save failed: ${r.error}`, !r.ok);
     });
 
-    closeBtn.addEventListener('click', () => setOpen(false));
     closeX.addEventListener('click', () => setOpen(false));
 
     document.addEventListener('click', (e) => {
-      if (!collapsed && !e.composedPath().includes(host)) {
+      if (isOpen && !e.composedPath().includes(host)) {
         setOpen(false);
       }
     });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        togglePanel();
+      } else if (e.key === 'Escape' && isOpen) {
+        e.preventDefault();
+        setOpen(false);
+      }
+    });
+
+    window.addEventListener('resize', schedulePosition, { passive: true });
+    window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
+
+    const domObserver = new MutationObserver(() => schedulePosition());
+    if (document.body) {
+      domObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    syncButtons();
+    schedulePosition();
 
     void listPrompts()
       .then((saved) => {
