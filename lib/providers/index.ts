@@ -14,7 +14,12 @@ export interface ProviderAdapter {
 
 const GENERIC_INPUT = ['[role="textbox"][contenteditable="true"]', 'div[contenteditable="true"]', 'textarea'];
 
-const GENERIC_SEND = ['button[aria-label*="Send"]', 'button[aria-label*="Submit"]'];
+const GENERIC_SEND = [
+  'button[aria-label*="Send"]',
+  'button[aria-label*="Submit"]',
+  'button[aria-label*="Microphone"]',
+  'button[aria-label*="Voice"]',
+];
 
 export const ADAPTERS: Record<ProviderId, ProviderAdapter> = {
   claude: {
@@ -28,13 +33,14 @@ export const ADAPTERS: Record<ProviderId, ProviderAdapter> = {
         ...GENERIC_INPUT,
       ]),
     getSendButton: () =>
-      firstMatch(['button[aria-label="Send message"]', ...GENERIC_SEND]),
+      firstMatch(['button[aria-label="Send message"]', 'button[aria-label="Send Message"]', 'button[data-testid="send-button"]', ...GENERIC_SEND]),
   },
   chatgpt: {
     id: 'chatgpt',
     label: 'ChatGPT',
     getInput: () => firstMatch(['#prompt-textarea', ...GENERIC_INPUT]),
-    getSendButton: () => firstMatch(['button[data-testid="send-button"]', ...GENERIC_SEND]),
+    getSendButton: () =>
+      firstMatch(['button[data-testid="send-button"]', 'button[aria-label="Send prompt"]', 'button[data-testid="composer-speech-button"]', ...GENERIC_SEND]),
   },
   gemini: {
     id: 'gemini',
@@ -46,7 +52,7 @@ export const ADAPTERS: Record<ProviderId, ProviderAdapter> = {
         'div[role="textbox"][contenteditable="true"]',
         ...GENERIC_INPUT,
       ]),
-    getSendButton: () => firstMatch(['button.send-button', ...GENERIC_SEND]),
+    getSendButton: () => firstMatch(['button.send-button', 'button[aria-label="Send message"]', ...GENERIC_SEND]),
   },
   perplexity: {
     id: 'perplexity',
@@ -57,7 +63,7 @@ export const ADAPTERS: Record<ProviderId, ProviderAdapter> = {
         'textarea[placeholder*="Message"]',
         ...GENERIC_INPUT,
       ]),
-    getSendButton: () => firstMatch(['button[aria-label="Submit"]', ...GENERIC_SEND]),
+    getSendButton: () => firstMatch(['button[aria-label="Submit"]', 'button[data-testid="submit-button"]', ...GENERIC_SEND]),
   },
 };
 

@@ -28,32 +28,33 @@ const CSS = `
   z-index: 2147483647;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 11px;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
   border-radius: 999px;
   background: var(--pd-bg, #ffffff);
-  color: var(--pd-text, #0f172a);
+  color: var(--pd-muted, #64748b);
   border: 1px solid var(--pd-border, #e2e8f0);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  opacity: 0.72;
-  transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  opacity: 0.82;
+  transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 .trigger-pill:hover,
 .trigger-pill:focus-visible {
   opacity: 1;
+  color: var(--pd-text, #0f172a);
   border-color: var(--pd-accent, #6d5efc);
-  box-shadow: 0 4px 12px rgba(109, 94, 252, 0.16);
+  box-shadow: 0 2px 8px rgba(109, 94, 252, 0.16);
   outline: none;
 }
 .trigger-pill.ready {
   opacity: 1;
   background: var(--pd-accent-soft, #eef2ff);
   border-color: rgba(109, 94, 252, 0.45);
-  color: #3730a3;
+  color: #4338ca;
 }
 .trigger-pill.open {
   opacity: 1;
@@ -279,18 +280,14 @@ function createIcon(paths: string[]) {
   return svg;
 }
 
-function createWandIcon() {
-  return createIcon([
-    'M15 4V2',
-    'M15 16v-2',
-    'M8 9h2',
-    'M20 9h2',
-    'M17.8 11.8 19 13',
-    'M15 9h.01',
-    'M17.8 6.2 19 5',
-    'M3 21l9-9',
-    'M12.2 6.2 11 5',
+function createDockIcon() {
+  const svg = createIcon([
+    'M4 7h16',
+    'M4 12h10',
+    'M4 17h7',
+    'M16 14l2 2 4-4',
   ]);
+  return svg;
 }
 
 function createUndoIcon() {
@@ -301,21 +298,97 @@ function createBookmarkIcon() {
   return createIcon(['M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z']);
 }
 
-function getComposerAnchor(input: HTMLElement): HTMLElement {
+function isElementVisible(node: HTMLElement | null): node is HTMLElement {
+  if (!node || !node.isConnected) return false;
+  const r = node.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return false;
+  const cs = getComputedStyle(node);
+  return cs.display !== 'none' && cs.visibility !== 'hidden';
+}
+
+function getComposerContainer(input: HTMLElement, sendBtn: HTMLElement | null): HTMLElement {
   const inputRect = input.getBoundingClientRect();
-  let current: HTMLElement = input;
-  for (let i = 0; i < 3; i++) {
-    const parent = current.parentElement;
-    if (!parent || parent === document.body || parent === document.documentElement) break;
-    const r = parent.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) break;
-    if (r.width <= inputRect.width + 220 && r.height <= inputRect.height + 100 && r.height <= 340) {
-      current = parent;
-    } else {
-      break;
+  let best: HTMLElement = input;
+  let current: HTMLElement | null = input.parentElement;
+
+  for (let i = 0; i < 6 && current; i++) {
+    if (current === document.body || current === document.documentElement) break;
+    const r = current.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && r.height <= 360 && r.width <= Math.min(window.innerWidth - 12, inputRect.width + 280)) {
+      const cs = getComputedStyle(current);
+      const hasSend = sendBtn ? current.contains(sendBtn) : false;
+      const isRoundedCard = parseFloat(cs.borderRadius) >= 12 || current.tagName === 'FORM';
+      if (hasSend && isRoundedCard) {
+        return current;
+      }
+      if (r.height <= Math.max(220, inputRect.height + 110)) {
+        best = current;
+      }
+    }
+    current = current.parentElement;
+  }
+  return best;
+}
+
+function getBottomRightClusterPoint(
+  composer: HTMLElement,
+  input: HTMLElement,
+  sendBtn: HTMLElement | null,
+): { left: number; cy: number } | null {
+  const compRect = composer.getBoundingClientRect();
+  const inputRect = input.getBoundingClientRect();
+  const candidates = Array.from(composer.querySelectorAll<HTMLElement>('button, [role="button"]')).filter((el) => {
+    if (!isElementVisible(el)) return false;
+    const r = el.getBoundingClientRect();
+    return r.width >= 16 && r.height >= 16 && r.width <= 220 && r.height <= 64;
+  });
+
+  const rightHalf = candidates.filter((el) => {
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    return cx >= compRect.left + compRect.width * 0.45 && cy >= inputRect.top - 8 && cy >= compRect.top + compRect.height * 0.35;
+  });
+
+  let anchorBtn: HTMLElement | null = null;
+  if (isElementVisible(sendBtn) && composer.contains(sendBtn)) {
+    anchorBtn = sendBtn;
+  } else if (rightHalf.length > 0) {
+    rightHalf.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
+    anchorBtn = rightHalf[0];
+  }
+
+  if (anchorBtn) {
+    const anchorRect = anchorBtn.getBoundingClientRect();
+    const rowCy = anchorRect.top + anchorRect.height / 2;
+    const sameRow = rightHalf
+      .filter((el) => Math.abs(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2 - rowCy) <= 20)
+      .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
+
+    let leftmost = anchorRect.left;
+    let prevLeft = anchorRect.left;
+    for (const el of sameRow) {
+      const r = el.getBoundingClientRect();
+      if (r.right > prevLeft + 4) continue;
+      const gap = prevLeft - r.right;
+      if (gap <= 44 && r.left >= compRect.left + compRect.width * 0.35) {
+        leftmost = Math.min(leftmost, r.left);
+        prevLeft = r.left;
+      } else if (r.right <= prevLeft) {
+        break;
+      }
+    }
+    return { left: leftmost, cy: rowCy };
+  }
+
+  if (isElementVisible(sendBtn)) {
+    const sr = sendBtn.getBoundingClientRect();
+    if (Math.abs(sr.top - compRect.bottom) < 80 && Math.abs(sr.left - compRect.right) < 120) {
+      return { left: sr.left, cy: sr.top + sr.height / 2 };
     }
   }
-  return current;
+
+  return null;
 }
 
 export default defineContentScript({
@@ -333,9 +406,9 @@ export default defineContentScript({
 
     const trigger = el('button', 'trigger-pill');
     trigger.type = 'button';
-    trigger.title = 'Enhance prompt (Alt+E)';
-    trigger.setAttribute('aria-label', 'Enhance prompt (Alt+E)');
-    trigger.append(createWandIcon(), el('span', undefined, 'Enhance'));
+    trigger.title = 'Enhance prompt with PromptDock (Alt+E)';
+    trigger.setAttribute('aria-label', 'Enhance prompt with PromptDock (Alt+E)');
+    trigger.append(createDockIcon(), el('span', undefined, 'Enhance'));
 
     const panel = el('div', 'panel');
     panel.setAttribute('role', 'dialog');
@@ -430,7 +503,8 @@ export default defineContentScript({
 
     function positionOverlay() {
       rafPending = false;
-      const input = adapter.getInput();
+      const rawInput = adapter.getInput();
+      const input = isElementVisible(rawInput) ? rawInput : null;
       if (input !== trackedInput) {
         rebindObservers(input);
       }
@@ -438,14 +512,24 @@ export default defineContentScript({
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const pillRect = trigger.getBoundingClientRect();
-      const pillW = pillRect.width || 92;
-      const pillH = pillRect.height || 30;
+      const pillW = pillRect.width || 88;
+      const pillH = pillRect.height || 28;
 
       if (input && trackedAnchor) {
         const rect = trackedAnchor.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          const pillLeft = Math.max(12, Math.min(vw - pillW - 12, rect.right - pillW));
-          const pillTop = Math.max(8, Math.min(vh - pillH - 8, rect.top - pillH - 6));
+        if (rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < vh) {
+          const cluster = getBottomRightClusterPoint(trackedAnchor, input, adapter.getSendButton());
+          let pillLeft: number;
+          let pillTop: number;
+
+          if (cluster) {
+            pillLeft = Math.max(rect.left + 8, Math.min(vw - pillW - 12, cluster.left - pillW - 8));
+            pillTop = Math.max(8, Math.min(vh - pillH - 8, cluster.cy - pillH / 2));
+          } else {
+            pillLeft = Math.max(12, Math.min(vw - pillW - 12, rect.right - pillW - 12));
+            pillTop = Math.max(8, Math.min(vh - pillH - 8, rect.bottom - pillH - 10));
+          }
+
           trigger.style.left = `${Math.round(pillLeft)}px`;
           trigger.style.top = `${Math.round(pillTop)}px`;
           trigger.style.right = 'auto';
@@ -479,7 +563,7 @@ export default defineContentScript({
         panel.style.left = 'auto';
         panel.style.top = 'auto';
         panel.style.right = '20px';
-        panel.style.bottom = '60px';
+        panel.style.bottom = '56px';
         panel.style.maxHeight = 'calc(100vh - 80px)';
       }
       updateTriggerReadiness();
@@ -492,7 +576,10 @@ export default defineContentScript({
     }
 
     const resizeObserver = new ResizeObserver(() => schedulePosition());
-    const onInputActivity = () => updateTriggerReadiness();
+    const onInputActivity = () => {
+      updateTriggerReadiness();
+      schedulePosition();
+    };
 
     function rebindObservers(input: HTMLElement | null) {
       if (trackedInput) {
@@ -501,7 +588,7 @@ export default defineContentScript({
       }
       resizeObserver.disconnect();
       trackedInput = input;
-      trackedAnchor = input ? getComposerAnchor(input) : null;
+      trackedAnchor = input ? getComposerContainer(input, adapter.getSendButton()) : null;
       if (trackedInput) {
         trackedInput.addEventListener('input', onInputActivity);
         trackedInput.addEventListener('keyup', onInputActivity);
