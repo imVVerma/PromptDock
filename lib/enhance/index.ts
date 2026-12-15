@@ -16,7 +16,9 @@ export async function enhance(
   let result: EnhanceResult;
   let historyMode: 'api' | 'fallback' = 'fallback';
 
-  if (s.mode === 'llm' && s.apiKey) {
+  const canUseLlm = s.mode === 'llm' && (Boolean(s.apiKey.trim()) || s.llmProvider === 'custom');
+
+  if (canUseLlm) {
     try {
       const enhanced = await enhanceLLM(provider, text, s, undefined, effectiveFormat);
       result = { ok: true, enhanced, warnings: lintPrompt(enhanced), via: 'llm' };

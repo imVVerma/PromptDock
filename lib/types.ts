@@ -1,16 +1,10 @@
 export type ProviderId = 'claude' | 'chatgpt' | 'gemini' | 'perplexity';
 export type EnhanceTarget = ProviderId | 'playground';
 export type OutputFormatPref = 'auto' | 'markdown' | 'xml';
-export type TriggerMode = 'always' | 'min10' | 'focus';
-export type HistoryRetention = 50 | 200 | 0; // 0 = Unlimited
+export type TriggerMode = 'min10' | 'always' | 'shortcut';
+export type LlmProviderPreset = 'openrouter' | 'groq' | 'openai' | 'gemini' | 'anthropic' | 'custom';
 
-export const VAULT_CATEGORIES = [
-  'Coding & Dev',
-  'Writing & Content',
-  'Research & Analysis',
-  'System Prompts',
-  'Uncategorized',
-] as const;
+export const DEFAULT_FOLDERS = ['General', 'Coding', 'Writing', 'Research'] as const;
 
 export interface SavedPrompt {
   id: string;
@@ -37,33 +31,43 @@ export interface HistoryEntry {
 
 export interface Settings {
   mode: 'local' | 'llm';
+  llmProvider: LlmProviderPreset;
+  apiBaseUrl: string;
   apiKey: string; // stored in storage.local, read ONLY by background/extension pages
   model: string;
+  apiVerified: boolean;
   timeout: number; // milliseconds, default 15000
   folder: string;
-  passphrase: string; // optional passphrase for prompt encryption
+  passphrase: string;
   outputFormat: OutputFormatPref;
   triggerMode: TriggerMode;
-  historyRetention: HistoryRetention;
+  historyRetention: number; // silently defaults to 200
 }
 
 export interface PublicUIConfig {
   mode: 'local' | 'llm';
+  llmProvider: LlmProviderPreset;
+  apiBaseUrl: string;
+  model: string;
   hasApiKey: boolean;
+  apiVerified: boolean;
   outputFormat: OutputFormatPref;
   triggerMode: TriggerMode;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   mode: 'local',
+  llmProvider: 'openrouter',
+  apiBaseUrl: 'https://openrouter.ai/api/v1/chat/completions',
   apiKey: '',
-  model: 'meta-llama/llama-3.3-70b-instruct:free',
+  model: 'google/gemini-2.0-flash-lite-001',
+  apiVerified: false,
   timeout: 15_000,
-  folder: '',
+  folder: 'General',
   passphrase: '',
   outputFormat: 'auto',
   triggerMode: 'min10',
-  historyRetention: 50,
+  historyRetention: 200,
 };
 
 export interface PlaygroundDraft {
@@ -83,18 +87,30 @@ export type Msg =
       folder?: string;
       tags?: string[];
     }
-  | {
-      type: 'OPEN_WORKSPACE';
-      draft?: string;
-      provider?: EnhanceTarget;
-      tab?: 'playground' | 'history' | 'vault';
-    }
+  | { type: 'LIST_PROMPTS' }
+  | { type: 'UPDATE_PROMPT'; id: string; patch: Partial<SavedPrompt> }
+  | { type: 'DELETE_PROMPT'; id: string }
+  | { type: 'IMPORT_PROMPTS'; prompts: SavedPrompt[] }
+  | { type: 'LIST_HISTORY' }
+  | { type: 'DELETE_HISTORY'; id: string }
+  | { type: 'CLEAR_HISTORY' }
   | { type: 'GET_UI_CONFIG' }
   | {
       type: 'UPDATE_UI_CONFIG';
       mode?: 'local' | 'llm';
+      llmProvider?: LlmProviderPreset;
+      apiBaseUrl?: string;
+      model?: string;
       outputFormat?: OutputFormatPref;
       triggerMode?: TriggerMode;
+    }
+  | {
+      type: 'SAVE_AND_VERIFY_API';
+      llmProvider: LlmProviderPreset;
+      apiBaseUrl: string;
+      model: string;
+      apiKey?: string;
+      mode?: 'local' | 'llm';
     };
 
 export type EnhanceResult =
@@ -105,4 +121,8 @@ export type SaveResult = { ok: true; id: string } | { ok: false; error: string }
 
 export type UIConfigResult =
   | { ok: true; config: PublicUIConfig }
+  | { ok: false; error: string };
+
+export type VerifyResult =
+  | { ok: true; connected: boolean; config: PublicUIConfig }
   | { ok: false; error: string };

@@ -2,20 +2,20 @@ import { browser } from 'wxt/browser';
 import { HOST_PATTERNS, HOST_TO_PROVIDER } from '../lib/constants';
 import { ADAPTERS, testWriteText } from '../lib/providers';
 import { readText, writeText } from '../lib/providers/dom';
-import { listPrompts } from '../lib/storage';
+import { mountWorkspaceUI, WORKSPACE_CSS, type WorkspaceBridge } from '../lib/ui/workspace';
 import {
-  VAULT_CATEGORIES,
+  DEFAULT_FOLDERS,
   type EnhanceResult,
+  type HistoryEntry,
   type Msg,
-  type OutputFormatPref,
   type PublicUIConfig,
   type SavedPrompt,
   type SaveResult,
-  type TriggerMode,
   type UIConfigResult,
+  type VerifyResult,
 } from '../lib/types';
 
-const CSS = `
+const MODAL_CSS = `
 :host {
   all: initial;
   --pd-bg: #ffffff;
@@ -83,27 +83,31 @@ const CSS = `
 }
 .panel {
   position: fixed;
-  z-index: 2147483647;
+  z-index: 2147483646;
   width: min(470px, calc(100vw - 24px));
+  max-height: 75vh;
   background: var(--pd-bg, #ffffff);
   color: var(--pd-text, #0f172a);
   border: 1px solid var(--pd-border, #e2e8f0);
   border-radius: 14px;
-  padding: 16px;
-  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);
+  padding: 14px 16px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
   display: none;
   font-size: 13px;
-  overflow-y: auto;
+  overflow: hidden;
 }
 .panel.open {
-  display: block;
+  display: flex;
+  flex-direction: column;
 }
 .header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--pd-border, #e2e8f0);
 }
 .title-wrap {
   display: inline-flex;
@@ -169,65 +173,42 @@ const CSS = `
   outline: 2px solid var(--pd-accent, #6d5efc);
   outline-offset: 1px;
 }
-.settings-drawer {
-  margin-bottom: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--pd-surface, #f8fafc);
-  border: 1px solid var(--pd-border, #e2e8f0);
-}
-.settings-drawer label {
-  display: block;
-  margin: 6px 0 2px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--pd-muted, #64748b);
-}
-.settings-drawer select {
-  width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: var(--pd-text, #0f172a);
-  font-size: 12px;
-}
-.settings-footer {
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
+  flex-direction: column;
+  padding: 6px 0;
 }
 .field-label {
   display: block;
-  margin: 8px 0 4px;
+  margin: 6px 0 4px;
   font-size: 11px;
   font-weight: 600;
   color: var(--pd-muted, #64748b);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
-.orig-input {
+.orig-box {
+  flex-shrink: 0;
   width: 100%;
-  height: 36px;
+  height: 54px;
   background: var(--pd-surface, #f8fafc);
   color: var(--pd-text, #0f172a);
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  padding: 0 12px;
+  padding: 7px 12px;
   font-size: 12px;
+  line-height: 1.4;
+  resize: none;
   font-family: inherit;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-y: auto;
 }
 .enh-box {
+  flex: 1;
   width: 100%;
-  height: 225px;
-  min-height: 165px;
-  max-height: 48vh;
+  min-height: 140px;
   background: var(--pd-surface, #f8fafc);
   color: var(--pd-text, #0f172a);
   border: 1px solid #cbd5e1;
@@ -235,16 +216,18 @@ const CSS = `
   padding: 10px 12px;
   font-size: 12.5px;
   line-height: 1.5;
-  resize: vertical;
+  resize: none;
   font-family: inherit;
+  overflow-y: auto;
 }
-.orig-input:focus,
+.orig-box:focus,
 .enh-box:focus {
   outline: 2px solid rgba(109, 94, 252, 0.25);
   border-color: var(--pd-accent, #6d5efc);
   background: var(--pd-bg, #ffffff);
 }
 .save-picker {
+  flex-shrink: 0;
   margin-top: 8px;
   padding: 8px 10px;
   border-radius: 8px;
@@ -277,12 +260,42 @@ const CSS = `
   border-color: var(--pd-accent, #6d5efc);
   color: #4338ca;
 }
+.new-folder-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.new-folder-input {
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  font-size: 11.5px;
+  background: #ffffff;
+  color: #0f172a;
+}
+.status {
+  flex-shrink: 0;
+  margin-top: 6px;
+  min-height: 15px;
+  font-size: 11px;
+  color: var(--pd-muted, #64748b);
+  white-space: pre-wrap;
+}
+.status.error {
+  color: #dc2626;
+}
 .action-bar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 12px;
+  padding-top: 10px;
+  margin-top: 6px;
+  border-top: 1px solid var(--pd-border, #e2e8f0);
+  background: var(--pd-bg, #ffffff);
 }
 .utility-group,
 .primary-group {
@@ -304,7 +317,7 @@ const CSS = `
   border: 1px solid var(--pd-border, #e2e8f0);
   background: var(--pd-bg, #ffffff);
   color: var(--pd-text, #0f172a);
-  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .btn:focus-visible {
   outline: 2px solid var(--pd-accent, #6d5efc);
@@ -354,15 +367,20 @@ const CSS = `
 @keyframes pd-spin {
   to { transform: rotate(360deg); }
 }
-.status {
-  margin-top: 8px;
-  min-height: 16px;
-  font-size: 11px;
-  color: var(--pd-muted, #64748b);
-  white-space: pre-wrap;
+.ws-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(380px, 94vw);
+  z-index: 2147483647;
+  background: #ffffff;
+  border-left: 1px solid #e2e8f0;
+  box-shadow: -8px 0 32px rgba(15, 23, 42, 0.16);
+  display: none;
 }
-.status.error {
-  color: #dc2626;
+.ws-drawer.open {
+  display: block;
 }
 `;
 
@@ -427,12 +445,8 @@ function getComposerContainer(input: HTMLElement, sendBtn: HTMLElement | null): 
       const cs = getComputedStyle(current);
       const hasSend = sendBtn ? current.contains(sendBtn) : false;
       const isRoundedCard = parseFloat(cs.borderRadius) >= 12 || current.tagName === 'FORM';
-      if (hasSend && isRoundedCard) {
-        return current;
-      }
-      if (r.height <= Math.max(220, inputRect.height + 110)) {
-        best = current;
-      }
+      if (hasSend && isRoundedCard) return current;
+      if (r.height <= Math.max(220, inputRect.height + 110)) best = current;
     }
     current = current.parentElement;
   }
@@ -511,7 +525,7 @@ export default defineContentScript({
     const host = el('div');
     const root = host.attachShadow({ mode: 'closed' });
     const style = el('style');
-    style.textContent = CSS;
+    style.textContent = MODAL_CSS + '\n' + WORKSPACE_CSS;
 
     const trigger = el('button', 'trigger-pill');
     trigger.type = 'button';
@@ -523,21 +537,23 @@ export default defineContentScript({
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', `PromptDock · ${adapter.label}`);
 
+    // Pinned Top Header
     const header = el('div', 'header');
     const titleWrap = el('div', 'title-wrap');
-    const title = el('span', 'title', `PromptDock · ${adapter.label}`);
-    const shortcutHint = el('span', 'shortcut-hint', 'Alt+E');
-    titleWrap.append(title, shortcutHint);
+    titleWrap.append(
+      el('span', 'title', `PromptDock · ${adapter.label}`),
+      el('span', 'shortcut-hint', 'Alt+E'),
+    );
 
     const headerActions = el('div', 'header-actions');
-    const workspaceBtn = el('button', 'hdr-btn', 'Open Workspace ↗');
+    const workspaceBtn = el('button', 'hdr-btn', 'Open Workspace');
     workspaceBtn.type = 'button';
-    workspaceBtn.title = 'Open PromptDock Sidebar Workspace';
+    workspaceBtn.title = 'Open PromptDock Workspace on this page';
 
     const settingsBtn = el('button', 'hdr-btn', '⚙');
     settingsBtn.type = 'button';
-    settingsBtn.title = 'Quick Settings';
-    settingsBtn.setAttribute('aria-label', 'Quick Settings');
+    settingsBtn.title = 'Settings';
+    settingsBtn.setAttribute('aria-label', 'Settings');
 
     const closeX = el('button', 'close-x', '×');
     closeX.type = 'button';
@@ -546,56 +562,36 @@ export default defineContentScript({
     headerActions.append(workspaceBtn, settingsBtn, closeX);
     header.append(titleWrap, headerActions);
 
-    // Inline Settings Drawer (non-secret preferences only; API key stays in extension pages/background)
-    const settingsDrawer = el('div', 'settings-drawer hidden');
-    const modeLabel = el('label', undefined, 'Enhancement Mode');
-    const modeSelect = el('select') as HTMLSelectElement;
-    modeSelect.append(
-      new Option('Deterministic Fallback (Offline)', 'local'),
-      new Option('Cloud API (OpenRouter + Fallback)', 'llm'),
-    );
-
-    const fmtLabel = el('label', undefined, 'Default Output Format');
-    const fmtSelect = el('select') as HTMLSelectElement;
-    fmtSelect.append(
-      new Option('Auto-detect by site', 'auto'),
-      new Option('Force Markdown (##)', 'markdown'),
-      new Option('Force XML (<tags>)', 'xml'),
-    );
-
-    const trigLabel = el('label', undefined, 'Trigger Highlight');
-    const trigSelect = el('select') as HTMLSelectElement;
-    trigSelect.append(
-      new Option('When text >= 10 chars', 'min10'),
-      new Option('On input focus', 'focus'),
-      new Option('Always prominent', 'always'),
-    );
-
-    const settingsFooter = el('div', 'settings-footer');
-    const apiLinkBtn = el('button', 'btn subtle', 'API Key & History ↗');
-    apiLinkBtn.type = 'button';
-    const saveCfgBtn = el('button', 'btn primary', 'Apply');
-    saveCfgBtn.type = 'button';
-    settingsFooter.append(apiLinkBtn, saveCfgBtn);
-    settingsDrawer.append(modeLabel, modeSelect, fmtLabel, fmtSelect, trigLabel, trigSelect, settingsFooter);
+    // Scrollable Body
+    const panelBody = el('div', 'panel-body');
 
     const origLabel = el('label', 'field-label', 'Original');
-    const orig = el('input', 'orig-input');
-    orig.type = 'text';
-    orig.placeholder = 'Original prompt from chat box…';
+    const orig = el('textarea', 'orig-box') as HTMLTextAreaElement;
+    orig.rows = 2;
+    orig.placeholder = 'Type or read prompt from chat box…';
 
     const enhLabel = el('label', 'field-label', 'Enhanced (editable)');
-    const enh = el('textarea', 'enh-box');
+    const enh = el('textarea', 'enh-box') as HTMLTextAreaElement;
     enh.placeholder = 'Structured prompt will appear here…';
 
-    // Quick Save Category Picker
+    // Quick Save to Folder Picker
     const savePicker = el('div', 'save-picker hidden');
-    savePicker.append(el('div', 'save-picker-title', 'Choose category to save into Vault:'));
+    savePicker.append(el('div', 'save-picker-title', 'Save to Folder:'));
     const catChips = el('div', 'cat-chips');
-    savePicker.append(catChips);
+    const newFolderRow = el('div', 'new-folder-row hidden');
+    const newFolderInput = el('input', 'new-folder-input') as HTMLInputElement;
+    newFolderInput.placeholder = 'New folder name…';
+    const newFolderSave = el('button', 'btn primary', 'Save') as HTMLButtonElement;
+    newFolderSave.type = 'button';
+    newFolderSave.style.height = '26px';
+    newFolderSave.style.padding = '0 10px';
+    newFolderRow.append(newFolderInput, newFolderSave);
+    savePicker.append(catChips, newFolderRow);
 
     const status = el('div', 'status');
+    panelBody.append(origLabel, orig, enhLabel, enh, savePicker, status);
 
+    // Pinned Bottom Action Bar
     const undoBtn = el('button', 'btn subtle');
     undoBtn.type = 'button';
     undoBtn.title = 'Restore original in chat box';
@@ -603,7 +599,7 @@ export default defineContentScript({
 
     const saveBtn = el('button', 'btn subtle');
     saveBtn.type = 'button';
-    saveBtn.title = 'Save prompt to Vault';
+    saveBtn.title = 'Save to Folder';
     saveBtn.append(createBookmarkIcon(), el('span', undefined, 'Save'));
 
     const enhanceBtn = el('button', 'btn secondary', 'Enhance');
@@ -621,21 +617,30 @@ export default defineContentScript({
     const actionBar = el('div', 'action-bar');
     actionBar.append(utilityGroup, primaryGroup);
 
-    panel.append(header, settingsDrawer, origLabel, orig, enhLabel, enh, savePicker, actionBar, status);
-    root.append(style, panel, trigger);
+    panel.append(header, panelBody, actionBar);
+
+    // Same-Page Docked Right-Side Workspace Drawer (380px)
+    const wsDrawer = el('aside', 'ws-drawer');
+    wsDrawer.setAttribute('aria-label', 'PromptDock Workspace');
+
+    root.append(style, panel, trigger, wsDrawer);
     document.documentElement.appendChild(host);
 
-    // --- state & helpers ---
+    // --- State & helpers ---
     let isOpen = false;
+    let drawerOpen = false;
     let originalText = '';
     let enhancing = false;
-    let savedPrompts: SavedPrompt[] = [];
     let trackedInput: HTMLElement | null = null;
     let trackedAnchor: HTMLElement | null = null;
     let rafPending = false;
     let uiConfig: PublicUIConfig = {
       mode: 'local',
+      llmProvider: 'openrouter',
+      apiBaseUrl: 'https://openrouter.ai/api/v1/chat/completions',
+      model: 'google/gemini-2.0-flash-lite-001',
       hasApiKey: false,
+      apiVerified: false,
       outputFormat: 'auto',
       triggerMode: 'min10',
     };
@@ -660,7 +665,7 @@ export default defineContentScript({
 
     function syncButtons() {
       const hasEnhanced = enh.value.trim().length > 0;
-      const hasOriginal = (originalText || orig.value).trim().length > 0;
+      const hasOriginal = orig.value.trim().length > 0;
       replaceBtn.disabled = enhancing || !hasEnhanced;
       enhanceBtn.disabled = enhancing || !hasOriginal;
       renderEnhanceButtonContent();
@@ -669,15 +674,14 @@ export default defineContentScript({
     }
 
     function updateTriggerReadiness() {
+      if (uiConfig.triggerMode === 'shortcut' && !isOpen) {
+        trigger.classList.add('hidden');
+        return;
+      }
+      trigger.classList.remove('hidden');
       const input = adapter.getInput();
       const len = input ? readText(input).trim().length : 0;
-      const isFocused = Boolean(
-        input && (document.activeElement === input || input.contains(document.activeElement)),
-      );
-      let ready = len >= 10;
-      if (uiConfig.triggerMode === 'always') ready = true;
-      else if (uiConfig.triggerMode === 'focus') ready = isFocused || len >= 10;
-
+      const ready = uiConfig.triggerMode === 'always' ? true : len >= 10;
       trigger.classList.toggle('ready', ready);
       trigger.classList.toggle('open', isOpen);
     }
@@ -718,16 +722,15 @@ export default defineContentScript({
 
           if (isOpen) {
             const panelW = Math.min(470, vw - 24);
-            const panelLeft = Math.max(12, Math.min(vw - panelW - 12, rect.right - panelW));
+            const rightBound = drawerOpen ? Math.max(panelW + 12, vw - 392) : vw - 12;
+            const panelLeft = Math.max(12, Math.min(rightBound - panelW, rect.right - panelW));
             panel.style.left = `${Math.round(panelLeft)}px`;
             panel.style.right = 'auto';
             panel.style.top = 'auto';
-            if (rect.top >= 340) {
+            if (rect.top >= 320) {
               panel.style.bottom = `${Math.round(vh - rect.top + 10)}px`;
-              panel.style.maxHeight = `${Math.round(Math.min(560, rect.top - 22))}px`;
             } else {
               panel.style.bottom = '20px';
-              panel.style.maxHeight = `${Math.round(Math.min(560, vh - 40))}px`;
             }
           }
           updateTriggerReadiness();
@@ -742,9 +745,8 @@ export default defineContentScript({
       if (isOpen) {
         panel.style.left = 'auto';
         panel.style.top = 'auto';
-        panel.style.right = '20px';
+        panel.style.right = drawerOpen ? '396px' : '20px';
         panel.style.bottom = '56px';
-        panel.style.maxHeight = 'calc(100vh - 80px)';
       }
       updateTriggerReadiness();
     }
@@ -765,8 +767,6 @@ export default defineContentScript({
       if (trackedInput) {
         trackedInput.removeEventListener('input', onInputActivity);
         trackedInput.removeEventListener('keyup', onInputActivity);
-        trackedInput.removeEventListener('focus', onInputActivity);
-        trackedInput.removeEventListener('blur', onInputActivity);
       }
       resizeObserver.disconnect();
       trackedInput = input;
@@ -774,8 +774,6 @@ export default defineContentScript({
       if (trackedInput) {
         trackedInput.addEventListener('input', onInputActivity);
         trackedInput.addEventListener('keyup', onInputActivity);
-        trackedInput.addEventListener('focus', onInputActivity);
-        trackedInput.addEventListener('blur', onInputActivity);
         resizeObserver.observe(trackedInput);
       }
       if (trackedAnchor && trackedAnchor !== trackedInput) {
@@ -792,24 +790,110 @@ export default defineContentScript({
       schedulePosition();
     }
 
+    function setDrawerOpen(open: boolean) {
+      drawerOpen = open;
+      wsDrawer.classList.toggle('open', open);
+      schedulePosition();
+    }
+
+    // Shared Workspace bridge over runtime messages (keeps API key isolated from content script)
+    const contentWorkspaceBridge: WorkspaceBridge = {
+      isExtensionPage: false,
+      enhance: (target, text, formatOverride) =>
+        send<EnhanceResult>({ type: 'ENHANCE', provider: target, text, formatOverride }),
+      async listHistory() {
+        const r = await send<{ ok: boolean; history?: HistoryEntry[] }>({ type: 'LIST_HISTORY' });
+        return r.history ?? [];
+      },
+      async deleteHistory(id) {
+        await send({ type: 'DELETE_HISTORY', id });
+      },
+      async clearHistory() {
+        await send({ type: 'CLEAR_HISTORY' });
+      },
+      async listPrompts() {
+        const r = await send<{ ok: boolean; prompts?: SavedPrompt[] }>({ type: 'LIST_PROMPTS' });
+        return r.prompts ?? [];
+      },
+      async savePrompt(target, original, enhanced, folder) {
+        await send({ type: 'SAVE_PROMPT', provider: target, original, enhanced, folder });
+      },
+      async updatePrompt(id, patch) {
+        await send({ type: 'UPDATE_PROMPT', id, patch });
+      },
+      async deletePrompt(id) {
+        await send({ type: 'DELETE_PROMPT', id });
+      },
+      async importPrompts(prompts) {
+        await send({ type: 'IMPORT_PROMPTS', prompts });
+      },
+      async getConfig() {
+        const r = await send<UIConfigResult>({ type: 'GET_UI_CONFIG' });
+        if (r.ok) {
+          uiConfig = r.config;
+          updateTriggerReadiness();
+          return r.config;
+        }
+        return uiConfig;
+      },
+      async updateConfig(patch) {
+        const r = await send<UIConfigResult>({ type: 'UPDATE_UI_CONFIG', ...patch });
+        if (r.ok) {
+          uiConfig = r.config;
+          updateTriggerReadiness();
+          return r.config;
+        }
+        return uiConfig;
+      },
+      async saveAndVerifyApi(input) {
+        const r = await send<VerifyResult>({
+          type: 'SAVE_AND_VERIFY_API',
+          llmProvider: input.llmProvider,
+          apiBaseUrl: input.apiBaseUrl,
+          model: input.model,
+          apiKey: input.apiKey,
+          mode: 'llm',
+        });
+        if (r.ok) {
+          uiConfig = r.config;
+          updateTriggerReadiness();
+          return { ok: true, connected: r.connected, config: r.config };
+        }
+        return { ok: false, connected: false, error: r.error };
+      },
+    };
+
+    const workspaceController = mountWorkspaceUI(wsDrawer, contentWorkspaceBridge, {
+      onClose: () => setDrawerOpen(false),
+      onInsert: (text) => {
+        const input = adapter.getInput();
+        if (input && writeText(input, text)) {
+          setStatus('Inserted from Workspace into chat.');
+          updateTriggerReadiness();
+        }
+      },
+      onConfigChanged: (cfg) => {
+        uiConfig = cfg;
+        updateTriggerReadiness();
+      },
+    });
+
     async function refreshUIConfig() {
       try {
         const res = await send<UIConfigResult>({ type: 'GET_UI_CONFIG' });
         if (res.ok) {
           uiConfig = res.config;
-          modeSelect.value = uiConfig.mode;
-          fmtSelect.value = uiConfig.outputFormat;
-          trigSelect.value = uiConfig.triggerMode;
           updateTriggerReadiness();
         }
       } catch {
-        // Ignore if extension context reloads
+        // Ignore if extension reloads
       }
     }
 
     async function runEnhance(text: string) {
       if (enhancing) return;
       if (!text.trim()) {
+        enh.value = '';
         setStatus('Type a prompt first.', true);
         syncButtons();
         return;
@@ -834,9 +918,9 @@ export default defineContentScript({
           const shortWarn = r.warnings.find((w) => w.includes('Very short'));
           const fallbackWarn = r.warnings.find((w) => w.includes('LLM failed'));
           const notes = [fallbackWarn, shortWarn].filter(Boolean);
-          setStatus(notes.length ? `Enhanced via fallback · ${notes.join(' ')}` : 'Enhanced via deterministic fallback.');
+          setStatus(notes.length ? `Enhanced via fallback · ${notes.join(' ')}` : 'Enhanced via Offline Smart Fallback.');
         } else {
-          setStatus('Enhanced via OpenRouter API.');
+          setStatus('Enhanced via Cloud API.');
         }
       } catch (err) {
         setStatus(`Error: ${(err as Error).message}`, true);
@@ -852,101 +936,88 @@ export default defineContentScript({
         return;
       }
       void refreshUIConfig();
+
+      // Single source of truth: read ONLY the live host chat input
+      const input = adapter.getInput();
+      const liveText = input ? readText(input) : '';
+
+      originalText = liveText;
+      orig.value = liveText;
+      enh.value = '';
+      setStatus('');
       setOpen(true);
 
-      const input = adapter.getInput();
       if (!input) {
-        setStatus(`Couldn't find the ${adapter.label} input box. Paste or type below.`, true);
-        if (!orig.value && savedPrompts.length > 0) {
-          originalText = savedPrompts[0].original;
-          orig.value = originalText;
-        }
-        syncButtons();
+        setStatus(`Couldn't find the ${adapter.label} input box. Type a prompt above and click Enhance.`, true);
         orig.focus();
         return;
       }
 
-      const current = readText(input);
-      if (current.trim()) {
-        originalText = current;
-        orig.value = current;
-        void runEnhance(current);
+      if (liveText.trim()) {
+        void runEnhance(liveText);
       } else {
-        if (!orig.value && savedPrompts.length > 0) {
-          originalText = savedPrompts[0].original;
-          orig.value = originalText;
-        }
-        setStatus('Type a prompt in the chat box (or above), then click Enhance.');
-        syncButtons();
         orig.focus();
       }
     }
 
-    // Build category quick-save chips
-    catChips.replaceChildren(
-      ...VAULT_CATEGORIES.map((cat) => {
-        const chip = el('button', 'cat-chip', cat) as HTMLButtonElement;
+    async function saveToFolder(folderName: string) {
+      const clean = folderName.trim() || 'General';
+      savePicker.classList.add('hidden');
+      newFolderRow.classList.add('hidden');
+      const r = await send<SaveResult>({
+        type: 'SAVE_PROMPT',
+        provider,
+        original: orig.value,
+        enhanced: enh.value,
+        folder: clean,
+      });
+      setStatus(r.ok ? `Saved to Folder: ${clean}` : `Save failed: ${r.error}`, !r.ok);
+      if (drawerOpen) void workspaceController.refreshAll();
+    }
+
+    function renderFolderChips() {
+      const chips: HTMLButtonElement[] = DEFAULT_FOLDERS.map((folder) => {
+        const chip = el('button', 'cat-chip', folder) as HTMLButtonElement;
         chip.type = 'button';
-        chip.onclick = async () => {
-          savePicker.classList.add('hidden');
-          const r = await send<SaveResult>({
-            type: 'SAVE_PROMPT',
-            provider,
-            original: originalText || orig.value,
-            enhanced: enh.value,
-            folder: cat,
-          });
-          setStatus(r.ok ? `Saved to Vault (${cat}).` : `Save failed: ${r.error}`, !r.ok);
-        };
+        chip.onclick = () => void saveToFolder(folder);
         return chip;
-      }),
-    );
+      });
+      const newBtn = el('button', 'cat-chip', '+ New Folder') as HTMLButtonElement;
+      newBtn.type = 'button';
+      newBtn.onclick = () => {
+        newFolderRow.classList.toggle('hidden');
+        if (!newFolderRow.classList.contains('hidden')) newFolderInput.focus();
+      };
+      chips.push(newBtn);
+      catChips.replaceChildren(...chips);
+    }
+
+    renderFolderChips();
+
+    newFolderSave.addEventListener('click', () => {
+      if (newFolderInput.value.trim()) {
+        void saveToFolder(newFolderInput.value);
+        newFolderInput.value = '';
+      }
+    });
 
     trigger.addEventListener('click', togglePanel);
 
     workspaceBtn.addEventListener('click', () => {
-      void send({
-        type: 'OPEN_WORKSPACE',
-        draft: originalText || orig.value || enh.value,
-        provider,
-        tab: 'playground',
-      });
+      const handoffDraft = (orig.value || enh.value).trim();
+      setDrawerOpen(true);
+      workspaceController.openSettings(false);
+      if (handoffDraft) {
+        workspaceController.loadDraft(orig.value.trim() ? orig.value : enh.value, 'playground');
+      } else {
+        workspaceController.loadDraft('', 'playground');
+      }
+      void workspaceController.refreshAll();
     });
 
     settingsBtn.addEventListener('click', () => {
-      settingsDrawer.classList.toggle('hidden');
-      if (!settingsDrawer.classList.contains('hidden')) {
-        void refreshUIConfig();
-      }
-    });
-
-    apiLinkBtn.addEventListener('click', () => {
-      void send({
-        type: 'OPEN_WORKSPACE',
-        draft: originalText || orig.value,
-        provider,
-        tab: 'playground',
-      });
-    });
-
-    saveCfgBtn.addEventListener('click', async () => {
-      const nextMode = modeSelect.value as 'local' | 'llm';
-      const res = await send<UIConfigResult>({
-        type: 'UPDATE_UI_CONFIG',
-        mode: nextMode,
-        outputFormat: fmtSelect.value as OutputFormatPref,
-        triggerMode: trigSelect.value as TriggerMode,
-      });
-      if (res.ok) {
-        uiConfig = res.config;
-        updateTriggerReadiness();
-        settingsDrawer.classList.add('hidden');
-        if (nextMode === 'llm' && !res.config.hasApiKey) {
-          setStatus('Cloud API selected, no API key set yet (using fallback until key is added in Workspace).');
-        } else {
-          setStatus('Settings updated.');
-        }
-      }
+      setDrawerOpen(true);
+      workspaceController.openSettings(true);
     });
 
     enhanceBtn.addEventListener('click', () => {
@@ -954,8 +1025,13 @@ export default defineContentScript({
       void runEnhance(originalText);
     });
 
+    // Reactive clearing: clearing Original resets Enhanced and disables Replace in chat
     orig.addEventListener('input', () => {
       originalText = orig.value;
+      if (!orig.value.trim()) {
+        enh.value = '';
+        setStatus('');
+      }
       syncButtons();
     });
 
@@ -976,9 +1052,9 @@ export default defineContentScript({
         const r = await send<SaveResult>({
           type: 'SAVE_PROMPT',
           provider,
-          original: originalText || orig.value,
+          original: orig.value,
           enhanced: enh.value,
-          folder: 'Uncategorized',
+          folder: 'General',
         });
         if (r.ok) setStatus('Replaced in chat and saved.');
       } else {
@@ -999,6 +1075,10 @@ export default defineContentScript({
 
     saveBtn.addEventListener('click', () => {
       savePicker.classList.toggle('hidden');
+      newFolderRow.classList.add('hidden');
+      if (!savePicker.classList.contains('hidden')) {
+        panelBody.scrollTop = panelBody.scrollHeight;
+      }
     });
 
     closeX.addEventListener('click', () => setOpen(false));
@@ -1013,9 +1093,14 @@ export default defineContentScript({
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'e') {
         e.preventDefault();
         togglePanel();
-      } else if (e.key === 'Escape' && isOpen) {
-        e.preventDefault();
-        setOpen(false);
+      } else if (e.key === 'Escape') {
+        if (drawerOpen) {
+          e.preventDefault();
+          setDrawerOpen(false);
+        } else if (isOpen) {
+          e.preventDefault();
+          setOpen(false);
+        }
       }
     });
 
@@ -1030,11 +1115,5 @@ export default defineContentScript({
     syncButtons();
     schedulePosition();
     void refreshUIConfig();
-
-    void listPrompts()
-      .then((saved) => {
-        savedPrompts = saved;
-      })
-      .catch(() => {});
   },
 });

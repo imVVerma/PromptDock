@@ -17,7 +17,7 @@ describe('enhanceLLM', () => {
     vi.clearAllMocks();
   });
 
-  it('successfully enhances text via LLM', async () => {
+  it('successfully enhances text via OpenAI-compatible providers', async () => {
     ;(fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
       new Response(
         JSON.stringify({
@@ -29,6 +29,44 @@ describe('enhanceLLM', () => {
 
     const result = await enhanceLLM('claude', 'test prompt', baseSettings);
     expect(result).toBe('## Task\ntest');
+  });
+
+  it('supports native Google Gemini REST format', async () => {
+    ;(fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: '## Task\ngemini ok' }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const result = await enhanceLLM('gemini', 'test prompt', {
+      ...baseSettings,
+      llmProvider: 'gemini',
+      apiBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      model: 'gemini-2.5-flash',
+    });
+    expect(result).toBe('## Task\ngemini ok');
+  });
+
+  it('supports native Anthropic Messages format', async () => {
+    ;(fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          content: [{ type: 'text', text: '<task>\nanthropic ok\n</task>' }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const result = await enhanceLLM('claude', 'test prompt', {
+      ...baseSettings,
+      llmProvider: 'anthropic',
+      apiBaseUrl: 'https://api.anthropic.com/v1/messages',
+      model: 'claude-3-5-haiku-latest',
+    });
+    expect(result).toBe('<task>\nanthropic ok\n</task>');
   });
 
   it('throws 401 error for invalid API key', async () => {

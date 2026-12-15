@@ -6,7 +6,21 @@ Chronological log of project setup, fixes, UI/UX refinements, and open next step
 
 ## 2026-12-15
 
-### 5. Sidebar Workspace, Pencil Trigger, Pattern Scraper & Unified Settings
+### 6. UX Polish, Same-Page Workspace Drawer, Sticky Controls & Multi-Provider APIs
+- **Clean Live State (`entrypoints/content.ts`, `lib/storage.ts`):**
+  - Removed stale `savedPrompts` pre-fill on modal open; modal now reads exclusively from the host chat box. Opening on an empty chat box keeps `Original` and `Enhanced` blank with `Replace in chat` disabled.
+  - Added reactive clearing: clearing `Original` immediately resets `Enhanced` and disables `Replace in chat`.
+  - Ephemeral handoff (`consumePlaygroundDraft`) clears itself immediately upon reading so standalone Workspace opens cleanly.
+- **Sticky Flex Layout (`entrypoints/content.ts`):**
+  - Refactored `.panel` into a `75vh` flex column with a pinned top header, scrollable body (`Original` compact 2-line box + flexible `Enhanced` textarea), and pinned bottom action bar (`Undo`, `Save`, `Enhance`, `Replace in chat`).
+- **True Same-Page Sidebar & Native Toggle (`lib/ui/workspace.ts`, `entrypoints/content.ts`, `entrypoints/background.ts`, `wxt.config.ts`):**
+  - Removed `default_popup` from `manifest.action` via WXT `build:manifestGenerated` hook so `browser.action.onClicked` invokes `browser.sidebarAction.toggle()` synchronously inside the user gesture (no tab redirect).
+  - Extracted shared `mountWorkspaceUI()` into `lib/ui/workspace.ts` and mounted it inside both `sidepanel.html` and a docked `380px` right-side slide-over drawer in the content Shadow DOM (`Open Workspace` / `⚙`).
+- **Human-Friendly Settings & Multi-Provider API Presets (`lib/providers/llmProviders.ts`, `lib/enhance/llm.ts`, `lib/types.ts`):**
+  - Settings drawer is always closed by default; switching to `Cloud API` expands inline config for 6 presets (`OpenRouter`, `Groq`, `OpenAI`, `Google Gemini`, `Anthropic`, `Custom OpenAI-Compatible`) with persistent key storage and **Save & Verify** (`Connected` badge).
+  - Plain-English **Show Enhance button** options (`After typing a few words`, `Always visible on text box`, `Keyboard shortcut only (Alt+E)`), silent 200-item history cap with **Data & Privacy → Clear History**, and **Folder:** (`General`, `Coding`, `Writing`, `Research`, `+ New Folder`).
+
+### 5. Sidebar Workspace, Pencil Trigger, Pattern Scraper & Unified Settings (`bdadd79`)
 - **Pattern Scraper & Fallback Knowledge Base (`scripts/scrape_prompt_patterns.py`, `lib/enhance/fallback_patterns.json`):**
   - Built and ran `scrape_prompt_patterns.py` to harvest 72 prompt entries from `https://www.promptly.fyi/api/prompts` and 3 enhancement rule sets / 4 directives from `https://github.com/prasoonk1204/Promptly.ai.git`.
   - Normalized into 7 intent rule buckets (`web_dev`, `coding_dev`, `summarization`, `research_analysis`, `writing_content`, `education_learning`, `system_prompt`) + 18 curated templates inside `lib/enhance/fallback_patterns.json`.

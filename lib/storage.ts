@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser';
+import { LLM_PROVIDER_PRESETS } from './providers/llmProviders';
 import {
+  DEFAULT_FOLDERS,
   DEFAULT_SETTINGS,
   type EnhanceTarget,
   type HistoryEntry,
@@ -7,12 +9,14 @@ import {
   type PublicUIConfig,
   type SavedPrompt,
   type Settings,
+  type TriggerMode,
 } from './types';
 
 const PROMPTS_KEY = 'prompts';
 const SETTINGS_KEY = 'settings';
 const HISTORY_KEY = 'history';
 const WORKSPACE_DRAFT_KEY = 'workspaceDraft';
+const CUSTOM_FOLDERS_KEY = 'customFolders';
 const ENCRYPTION_ALGO = 'AES-GCM';
 const IV_LENGTH = 12;
 
@@ -91,7 +95,7 @@ export async function listPrompts(): Promise<SavedPrompt[]> {
       try {
         prompts[i].original = await decryptText(iv, enc, p.passphrase);
       } catch {
-        // leave as-is if passphrase mismatch
+        // ignore mismatch
       }
     }
     if (typeof p.enhanced === 'string' && hexPair.test(p.enhanced)) {
@@ -99,7 +103,7 @@ export async function listPrompts(): Promise<SavedPrompt[]> {
       try {
         prompts[i].enhanced = await decryptText(iv, enc, p.passphrase);
       } catch {
-        // leave as-is if passphrase mismatch
+        // ignore mismatch
       }
     }
   }
@@ -115,7 +119,7 @@ export async function addPrompt(
   original: string,
   enhanced: string,
   passphrase: string = '',
-  folder: string = 'Uncategorized',
+  folder: string = 'General',
   tags: string[] = [],
 ): Promise<SavedPrompt> {
   const all = await listPrompts();
@@ -129,19 +133,21 @@ export async function addPrompt(
     enhancedValue = `${encryptedEnhanced.iv}:${encryptedEnhanced.encrypted}`;
   }
 
+  const cleanFolder = folder.trim() || 'General';
   const item: SavedPrompt = {
     id: crypto.randomUUID(),
     provider,
     original: originalValue,
     enhanced: enhancedValue,
     tags,
-    folder: folder.trim() || 'Uncategorized',
+    folder: cleanFolder,
     favourite: false,
     createdAt: Date.now(),
     usedCount: 0,
     passphrase,
   };
   await writePrompts([item, ...all]);
+  await ensureCustomFolder(cleanFolder);
   return item;
 }
 
@@ -149,10 +155,33 @@ export async function updatePrompt(id: string, patch: Partial<SavedPrompt>) {
   const all = await listPrompts();
   const next = all.map((p) => (p.id === id ? { ...p, ...patch } : p));
   await writePrompts(next);
+  if (patch.folder) await ensureCustomFolder(patch.folder);
 }
 
 export async function deletePrompt(id: string) {
   await writePrompts((await listPrompts()).filter((p) => p.id !== id));
+}
+
+export async function listFolders(prompts?: SavedPrompt[]): Promise<string[]> {
+  const r = await browser.storage.local.get(CUSTOM_FOLDERS_KEY);
+  const custom = (r[CUSTOM_FOLDERS_KEY] as string[] | undefined) ?? [];
+  const ps = prompts ?? (await listPrompts());
+  const set = new Set<string>([...DEFAULT_FOLDERS, ...custom]);
+  for (const p of ps) {
+    const f = (p.folder || '').trim();
+    if (f && f !== 'Uncategorized') set.add(f);
+  }
+  return [...set];
+}
+
+export async function ensureCustomFolder(name: string) {
+  const clean = name.trim();
+  if (!clean || (DEFAULT_FOLDERS as readonly string[]).includes(clean) || clean === 'Uncategorized') return;
+  const r = await browser.storage.local.get(CUSTOM_FOLDERS_KEY);
+  const custom = (r[CUSTOM_FOLDERS_KEY] as string[] | undefined) ?? [];
+  if (!custom.includes(clean)) {
+    await browser.storage.local.set({ [CUSTOM_FOLDERS_KEY]: [...custom, clean] });
+  }
 }
 
 export async function listHistory(): Promise<HistoryEntry[]> {
@@ -168,10 +197,8 @@ export async function addHistoryEntry(entry: Omit<HistoryEntry, 'id' | 'timestam
     id: crypto.randomUUID(),
     timestamp: Date.now(),
   };
-  let next = [item, ...current];
-  if (settings.historyRetention > 0 && next.length > settings.historyRetention) {
-    next = next.slice(0, settings.historyRetention);
-  }
+  const limit = settings.historyRetention > 0 ? settings.historyRetention : 200;
+  const next = [item, ...current].slice(0, limit);
   await browser.storage.local.set({ [HISTORY_KEY]: next });
   return item;
 }
@@ -185,21 +212,44 @@ export async function clearHistory() {
   await browser.storage.local.set({ [HISTORY_KEY]: [] });
 }
 
+function normalizeTriggerMode(raw: unknown): TriggerMode {
+  if (raw === 'always' || raw === 'shortcut' || raw === 'min10') return raw;
+  return 'min10';
+}
+
 export async function getSettings(): Promise<Settings> {
   const r = await browser.storage.local.get(SETTINGS_KEY);
-  return { ...DEFAULT_SETTINGS, ...((r[SETTINGS_KEY] as Partial<Settings>) ?? {}) };
+  const stored = (r[SETTINGS_KEY] as Partial<Settings>) ?? {};
+  const merged = { ...DEFAULT_SETTINGS, ...stored };
+  const preset = LLM_PROVIDER_PRESETS[merged.llmProvider] ?? LLM_PROVIDER_PRESETS.openrouter;
+  return {
+    ...merged,
+    llmProvider: preset.id,
+    apiBaseUrl: merged.apiBaseUrl?.trim() || preset.baseUrl,
+    model: merged.model?.trim() || preset.defaultModel,
+    triggerMode: normalizeTriggerMode(merged.triggerMode),
+    historyRetention: 200,
+  };
 }
 
 export async function saveSettings(s: Partial<Settings>) {
   const current = await getSettings();
-  await browser.storage.local.set({ [SETTINGS_KEY]: { ...current, ...s } });
+  const next: Settings = { ...current, ...s };
+  if (s.apiKey !== undefined && s.apiKey !== current.apiKey && s.apiVerified === undefined) {
+    next.apiVerified = false;
+  }
+  await browser.storage.local.set({ [SETTINGS_KEY]: next });
 }
 
 export async function getPublicUIConfig(): Promise<PublicUIConfig> {
   const s = await getSettings();
   return {
     mode: s.mode,
+    llmProvider: s.llmProvider,
+    apiBaseUrl: s.apiBaseUrl,
+    model: s.model,
     hasApiKey: Boolean(s.apiKey.trim()),
+    apiVerified: s.apiVerified,
     outputFormat: s.outputFormat,
     triggerMode: s.triggerMode,
   };
@@ -213,7 +263,11 @@ export async function setPlaygroundDraft(draft: PlaygroundDraft | null) {
   await browser.storage.local.set({ [WORKSPACE_DRAFT_KEY]: draft });
 }
 
-export async function getPlaygroundDraft(): Promise<PlaygroundDraft | null> {
+export async function consumePlaygroundDraft(): Promise<PlaygroundDraft | null> {
   const r = await browser.storage.local.get(WORKSPACE_DRAFT_KEY);
-  return (r[WORKSPACE_DRAFT_KEY] as PlaygroundDraft | undefined) ?? null;
+  const draft = (r[WORKSPACE_DRAFT_KEY] as PlaygroundDraft | undefined) ?? null;
+  if (draft) {
+    await browser.storage.local.remove(WORKSPACE_DRAFT_KEY);
+  }
+  return draft;
 }
